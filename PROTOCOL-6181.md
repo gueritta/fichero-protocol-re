@@ -106,6 +106,35 @@ For every job (roll/tag/fanfold/tattoo):
   height 2300 rows for 297 mm (2360 was an approximation / wrong tier).
 - Back-feed "walk" command: **[inferred]** (not yet located in smali; under `printerPositionLuck`).
 
+## Hardware verification — 2026-12-20 ✅ (nRF Connect 4.29.1, phone)
+
+Device `FICHERO_6181_BLE` @ `98:52:11:00:28:E8` (advert name is `FICHERO_6181_BLE`, not `FICHERO_6181`).
+GATT: service `0xFF00` with `0xFF01` NOTIFY, `0xFF02` WRITE+WRITE_NO_RESPONSE, `0xFF03` NOTIFY.
+Also present: unrelated Microchip/ISSC serial-profile service `49535343-fe7d-4ae5-8fa9-9fafd205e455`.
+
+Job sent verbatim to `0xFF02` (each write = one dialog write, write-with-response):
+
+| # | Command | Result |
+|---|---|---|
+| 1 | `10 FF 10 03 01` (paper: roll) | accepted |
+| 2 | `00` ×12 (wakeup) | accepted |
+| 3 | `10 FF FE 01` (enable) | **printer reply `01 03` on FF03** |
+| 4 | `1F 10 00 CA 00 08 00 00 00 17 78 9C … 25 06` (33 B, one write) | **printed** — 8 rows × 202 B of `FF 00 FF 00…` came out as a comb stripe |
+| 5 | `1B 4A 50` (feed 80 dots) | paper advanced |
+| 6 | `10 FF FE 45` (stop) | **printer reply `AA` on FF01** |
+
+⇒ End-to-end **verified**: header geometry (`rowBytes` u16 BE, `height` u16 BE, `compLen` u32 BE + zlib
+level 6) decoded exactly; `0xAA` is the ack byte that `AiYinA4Device$6.isFilter()` looks for
+(`data[0] == 0xAA` or string `"OK"`).
+
+Notable deviations from the vendor path, both harmless here:
+- the 33-byte frame was sent as **one write** (vendor `SplitWriter` chunks at 20 B / MTU 23);
+- writes used **write-with-response** (the SDK uses write-without-response for the image stream, `B3.c.e`).
+
+Notes: `nRF Connect` writes default to write-with-response — for a big raster, chunk at 20 B to be safe.
+`FF03` reply `01 03` arrived after the enable command and stayed as the last value (no further FF03 traffic);
+`FF01` only carried `AA` at the stop step. Both CCCDs must be enabled to see them.
+
 ## Actionable path (unchanged)
 
 - The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver

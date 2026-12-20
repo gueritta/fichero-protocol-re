@@ -57,15 +57,24 @@ Transport (GATT UUIDs + write pacing + image framing) is documented in
 - `compressWay` for both devices is the default **0** (neither calls `setCompressWay`) →
   the `1F 10` big-endian + JZLib-deflate path is what 6181 and 4777 actually get.
 
-No known open transport gaps remain. (Not addressed: live BLE verification, an actual
-print job, firmware/ESP32 bridge.)
+No known open transport gaps remain.
 
-## Hardware verification
+## Hardware verification — DONE (2026-12-20)
 
-`tools/verify_ble.py` (Bleak) connects to a printer and runs the minimal job:
-enable → paper → one `1F 10` image frame → stop, 20-byte write-with-response chunks.
-See [tools/README.md](tools/README.md). Run it on a machine with a real BLE adapter
-(not the phone's proot, which has no BLE).
+The **6181** job was run end-to-end with nRF Connect 4.29.1 on the phone against the real
+printer (advert name **`FICHERO_6181_BLE`**) and **printed**:
+
+paper `10 FF 10 03 01` → wakeup `00`×12 → enable `10 FF FE 01` → image frame (one 33-byte
+`1F 10` write) → feed `1B 4A 50` → stop `10 FF FE 45`.
+
+Printer replies: **FF03 → `01 03`** (after enable), **FF01 → `AA`** (after stop — matches
+`AiYinA4Device$6.isFilter()`: `data[0] == 0xAA` or `"OK"`). GATT table on the device matches
+PROTOCOL-TRANSPORT.md exactly (0xFF00 / FF01 NOTIFY / FF02 WRITE / FF03 NOTIFY). A second,
+unrelated Microchip/ISSC service `49535343-…` is also present on the device.
+
+Details in [PROTOCOL-6181.md](PROTOCOL-6181.md) § *Hardware verification*.
+`tools/verify_ble.py` (Bleak) is the reusable version of the same job — run it on a machine
+with a real BLE adapter (not the phone's proot, which has no BLE).
 
 ## Actionable path
 
