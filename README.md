@@ -41,9 +41,24 @@ Each byte in the protocol docs is marked:
 - **[inferred]** — from a community repo, cross-checked, not yet confirmed in the APK.
 - **[unknown]** — unresolved.
 
-Remaining gaps (flagged in docs):
-- GATT UUIDs (`FF02`/`FF01`/`FF03`) live in `libPrinterNative.so`, not the dex.
-- Chunk pacing (100-byte / 40 ms) lives in `PrinterImageProcessor` + transport, not yet read.
+Transport (GATT UUIDs + write pacing + image framing) is documented in
+[PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md) — all **[seen]**:
+
+- GATT **service `0000ff00`**, write char **`0000ff02`** (taken by WRITE property),
+  notify chars **`0000ff01`** and **`0000ff03`** (both must be subscribed).
+  `libPrinterNative.so` has **no BLE code** — UUIDs are in dex (`Z9/f`, `Z9/a`).
+- Write pacing: **20-byte chunks, write-with-response, next chunk on previous write callback,
+  zero fixed delay** (fastble `SplitWriter`, `splitWriteNum = 0x14`). The community
+  "100 B / 40 ms" figure is *not* what this SDK does.
+- Image framing: **`1F 10` header + rowBytes/height + 4-byte length + JZLib deflate
+  (level 6, windowBits 12)**; MSB-first 1bpp raster. `1D FE` little-endian variant for
+  `compressWay == 2`.
+
+- `compressWay` for both devices is the default **0** (neither calls `setCompressWay`) →
+  the `1F 10` big-endian + JZLib-deflate path is what 6181 and 4777 actually get.
+
+No known open transport gaps remain. (Not addressed: live BLE verification, an actual
+print job, firmware/ESP32 bridge.)
 
 ## Actionable path
 
