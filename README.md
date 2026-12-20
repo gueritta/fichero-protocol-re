@@ -60,6 +60,13 @@ Transport (GATT UUIDs + write pacing + image framing) is documented in
 No known open transport gaps remain. (Not addressed: live BLE verification, an actual
 print job, firmware/ESP32 bridge.)
 
+## Hardware verification
+
+`tools/verify_ble.py` (Bleak) connects to a printer and runs the minimal job:
+enable → paper → one `1F 10` image frame → stop, 20-byte write-with-response chunks.
+See [tools/README.md](tools/README.md). Run it on a machine with a real BLE adapter
+(not the phone's proot, which has no BLE).
+
 ## Actionable path
 
 - **6181** → CUPS driver on arm64/amd64 Linux (e.g. `JeanneD4RK/fichero-6181-cups-docker`).

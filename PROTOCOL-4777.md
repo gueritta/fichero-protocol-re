@@ -63,21 +63,25 @@
   `FF 10 xx xx xx xx` overrun packet.
 - `DISCARDING_MAX_MS = 0xEA60` (60 s).
 
-## GATT profile (inferred)
+## GATT profile — **[seen]** (see [PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md))
 
-- Community (`marffinn`) reports: service `0000FF00-0000-1000-8000-00805F9B34FB`,
-  write `FF02` (WriteWithoutResponse), notify `FF01` + `FF03`, vendor service
-  `E7810A71-73AE-499D-8C15-FAA9AEF0C3F2`, device name `CRAFTS&CO|4777_BLE`.
-- **[not re-verified here]** — the GATT UUIDs live in the transport (`B3.c`) native layer
-  (`libPrinterNative.so`), not the product dex. Marked inferred pending an ELF strings pass.
+- Service **`0000ff00-0000-1000-8000-00805f9b34fb`**.
+- Write char: whichever `FF00` characteristic has the WRITE property (FF02 in practice).
+- Notify chars **`0000ff01`** (primary) and **`0000ff03`** — both must be subscribed.
+- Device advert name `CRAFTS&CO|4777_BLE` (community claim; not in this APK).
+- No `E7810A71-…` UUID exists in the APK — ignore it.
+- Write pacing: **20-byte chunks, write-with-response, next chunk on previous write callback,
+  zero delay** (fastble `SplitWriter`). *Not* 100 B / 40 ms.
 
 ## Status vs inference
 
 - `CRAFTS_CO_4777 extends LuckP_D1` (not Lujiang-direct), 384-dot default head, dual-mode via
   `D1_LJ20C_` firmware prefix, end-line 80 dots, AiYin `10 FF FE 01/45` pair, `1F 80 xx yy`
   paper cmd, `FC FF` framing, `FF 10` overrun report: **seen**.
-- `10 FF F1 03/45` Lujiang pair, 100-byte chunk / 40 ms pacing, and GATT UUIDs:
-  **inferred / unverified** (chunk pacing lives in `PrinterImageProcessor` + transport; not yet read).
+- GATT UUIDs, 20 B callback-paced writes, `1F 10` zlib image framing: **seen** now
+  (transported into [PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md)).
+- `10 FF F1 03/45` Lujiang pair remains **inferred / unconfirmed** — not used by this APK.
+- Not yet verified on hardware: the verification script is `tools/verify_ble.py`.
 
 ## Actionable path (unchanged)
 
