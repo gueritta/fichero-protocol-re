@@ -17,8 +17,9 @@ real printer. It is a *minimal* test: connect → enable → paper → one image
 pip install bleak
 python3 verify_ble.py --scan                       # list nearby BLE devices
 python3 verify_ble.py --name "CRAFTS&CO|4777_BLE"  # 4777
-python3 verify_ble.py --name "FICHERO_6181"        # 6181 (advert name may differ)
+python3 verify_ble.py --name "FICHERO_6181"        # 6181 (advert name confirmed)
 python3 verify_ble.py --name AA:BB:CC:DD:EE:FF --device 4777
+python3 verify_ble.py --name "FICHERO_6181" --width 1648   # 216 mm paper (else 1616)
 ```
 
 Dry-run (no BLE, just build and print the bytes):

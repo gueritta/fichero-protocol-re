@@ -35,6 +35,8 @@ NOTIFY_FF03 = "0000ff03-0000-1000-8000-00805f9b34fb"
 CMD_ENABLE = bytes([0x10, 0xFF, 0xFE, 0x01])
 CMD_STOP = bytes([0x10, 0xFF, 0xFE, 0x45])
 CMD_PAPER = bytes([0x1F, 0x80, 0x01, 0x20])  # setPaperType(1, 0x20) - tag? use 0x50 for roll
+WAKEUP = bytes(12)                            # printerWakeupLuck: 12 x 0x00
+CMD_FEED = bytes([0x1B, 0x4A, 0x50])          # printLineDotsLuck(80): 1B 4A nn
 
 CHUNK = 20  # fastble splitWriteNum default (0x14)
 
@@ -79,16 +81,31 @@ def _dot_row_pattern(width_dots: int) -> bytes:
 
 
 def build_print_job(device: str, width_dots: int, height_dots: int,
-                    paper_byte: int = 0x50) -> list:
-    """Command sequence: enable -> paper -> image frame -> stop (+ feed via endLine)."""
+                    paper_byte: int = None) -> list:
+    """Per-device minimal job. See PROTOCOL-6181.md / PROTOCOL-4777.md print sequences.
+
+    4777 (BaseNormalDevice): paper 1F 80 01 nn -> 20 = tag, 50 = black-tag
+      sequence (seen): setPaperType(1,n) -> wakeup -> enable -> bitmap -> feed -> stop
+    6181 (AiYin A4): paper 10 FF 10 03 nn -> n = 1 roll, 2 tag, 3 fanfold, 4 tattoo
+      sequence (seen): setA40aPaperType(n) -> wakeup -> enable -> bitmap -> printLineDots -> stop
+    """
     cmds = []
-    cmds.append(("enable", CMD_ENABLE))
-    cmds.append(("paper", bytes([0x1F, 0x80, 0x01, paper_byte])))
+    if device == "6181":
+        n = 1 if paper_byte is None else paper_byte
+        cmds.append(("paper", bytes([0x10, 0xFF, 0x10, 0x03, n])))   # setA40aPaperType
+        cmds.append(("wakeup", WAKEUP))                                # printerWakeupLuck
+        cmds.append(("enable", CMD_ENABLE))
+    else:
+        n = 0x50 if paper_byte is None else paper_byte
+        cmds.append(("enable", CMD_ENABLE))
+        cmds.append(("paper", bytes([0x1F, 0x80, 0x01, n])))          # setPaperType(1,n)
+        cmds.append(("wakeup", WAKEUP))
+
     raster = _dot_row_pattern(width_dots) * height_dots
     frame = build_image_frame(width_dots, height_dots, raster, compress_way=0)
     cmds.append(("image", frame))
-    # end-line feed: printLineDotsLuck(getEndLineDot()) -> 0x50 dots; the SDK sends
-    # an advance command; for a minimal test just rely on the image height + stop.
+    # end-line feed: printLineDotsLuck(getEndLineDot()) -> 1B 4A <dots>; 80 dots for both.
+    cmds.append(("feed", CMD_FEED))
     cmds.append(("stop", CMD_STOP))
     return cmds
 
@@ -114,10 +131,22 @@ def address_match(d, addr):
     return addr and d.address.lower() == addr.lower()
 
 
-async def run(device_addr_or_name: str, device_kind: str, dry_run: bool):
+DEFAULT_DOTS = {
+    "4777": (384, 8),     # 48 B/row, 200 dpi
+    "6181": (1616, 8),    # 210 mm @ 200 dpi -> 202 B/row (use --width 1648 for 216 mm)
+}
+
+
+async def run(device_addr_or_name: str, device_kind: str, dry_run: bool,
+              width: int = None, height: int = 8):
+    w, h = DEFAULT_DOTS.get(device_kind, (384, 8))
+    if width:
+        w = width
+    if height:
+        h = height
+
     if dry_run:
-        w, h = (384, 8) if device_kind == "4777" else (1648, 8)
-        cmds = build_print_job(device_kind, w, h, paper_byte=0x50)
+        cmds = build_print_job(device_kind, w, h)
         for label, data in cmds:
             print(f"[dry] {label:6s} {len(data):5d} B  head={data[:12].hex(' ')}")
         return
@@ -182,8 +211,7 @@ async def run(device_addr_or_name: str, device_kind: str, dry_run: bool):
             await cli.start_notify(nc, cb)
 
         # ---- send the job, 20-byte chunks, write-with-response ----
-        w, h = (384, 8) if device_kind == "4777" else (1648, 8)
-        cmds = build_print_job(device_kind, w, h, paper_byte=0x50)
+        cmds = build_print_job(device_kind, w, h)
         for label, data in cmds:
             print(f"--> {label} ({len(data)} B)")
             for i in range(0, len(data), CHUNK):
@@ -210,17 +238,19 @@ def main():
     ap.add_argument("--device", choices=["4777", "6181"], default="4777")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--scan", action="store_true")
+    ap.add_argument("--width", type=int, default=None,
+                    help="print width in dots (6181: 1616 = 210 mm, 1648 = 216 mm)")
+    ap.add_argument("--height", type=int, default=8, help="test raster rows")
     args = ap.parse_args()
-
     if args.scan:
         asyncio.run(find_device())
         return
     if args.dry_run:
-        asyncio.run(run("dry", args.device, True))
+        asyncio.run(run("dry", args.device, True, args.width, args.height))
         return
     if not args.target:
         ap.error("give --name/--target <name|addr>, or --dry-run, or --scan")
-    asyncio.run(run(args.target, args.device, False))
+    asyncio.run(run(args.target, args.device, False, args.width, args.height))
 
 
 if __name__ == "__main__":

@@ -58,6 +58,14 @@ setA40aPaperTypeNoCallback(n) ->  10 FF 10 03 nn
 doSetPaperType(p1, p2) ->  1F 80 p1 p2     (array: 0x1F 0x80 xx yy)
 ```
 
+### Wakeup / end-line feed (base class, `BaseNormalDevice`) — **[seen]**
+
+```
+printerWakeupLuck()      ->  00 00 00 00 00 00 00 00 00 00 00 00   (12 x 0x00)
+printLineDotsLuck(n)     ->  1B 4A nn      (nn = dot count; 6181 end-line = 0x50 = 80)
+```
+`printLineDotsLuck` is called with `getEndLineDot()` at the end of a job.
+
 ### Transport frame (sendDataNew, base)
 
 ```

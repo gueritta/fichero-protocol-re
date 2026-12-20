@@ -38,6 +38,9 @@
 - **Paper type** (`BaseNormalDevice.setPaperType`, 1-byte `1F` command):
   - `doSetPaperType(p1, p2)` → `1F 80 p1 p2`
   - Tag paper type `0x20`, circle-tag `0x21`, tattoo `0x40`, black-tag `0x50`.
+- **Wakeup / end-line feed** (`BaseNormalDevice`):
+  - `printerWakeupLuck()` → `00 × 12`
+  - `printLineDotsLuck(n)` → `1B 4A nn` (nn = dots; 4777 end-line = `0x50` = 80)
 - **Transport frame** (`BaseDevice.sendDataNew`):
   - header `FC FF`, u16 BE length, cmd + data, XOR end byte.
 
