@@ -1,0 +1,104 @@
+# PROTOCOL — Crafts&Co / Fichero A4 `FICHERO_6181` (AiYin family)
+
+> Source of truth: **vendor `com.lj.fichero` APK, decompiled from `classes2.dex`** (jadx dropped the
+> plain classes; smali recovered via apktool). Every byte below is marked **[seen]** (read directly from
+> vendor smali) or **[inferred]** (community repo, cross-checked).
+
+## Device identity & hierarchy (seen)
+
+- App package: `com.lj.fichero`, SDK: `com.luckprinter.sdk_new` (LuckPrinter).
+- `com.luckprinter.sdk_new.device.aiyin.Fichero6181` **extends** `AiYinA4Device`
+  **extends** `normal.base.BaseA4Device` **extends** `BaseNormalDevice` **extends** `BaseDevice`.
+- The 6181 is the **AiYin** family, pairing with aliases in the same package:
+  `A40a`, `D82S`, `D83` (and `D12`/`D11s` for the small AiYin-family label printers).
+- Constructor: `setMinDensity(0)`, `setMaxDensity(4)`, `setEndLineDot(0x50 /*80*/)`.
+
+## Print geometry (seen)
+
+| Field | Value | Source |
+|---|---|---|
+| DPI | 203 (= "200 dpi" tier) or 304 (= "300 dpi" tier) | `A4DotSize` |
+| dpi multiplier | 8 (200) / 12 (300) dots/mm | `BaseDevice.getDpiMultiplier()` |
+| Width 210 mm (A4) | **1616** dots @200dpi, 2400 @300dpi | `WIDTH_210_200DPI` |
+| Width 216 mm (US letter) | **1648** dots @200dpi, 2496 @300dpi | `WIDTH_216_200DPI` |
+| Height 297 mm | **2300** dots @200dpi, 3480 @300dpi | `HEIGHT_297_200DPI` |
+| Height 279 mm (11") | 2160 @200dpi, 3240 @300dpi | `HEIGHT_279_200DPI` |
+| Height 148 mm | 1108 / 1692 | `HEIGHT_148_*` |
+| Height 355 mm | 2768 / 4152 | `HEIGHT_355_*` |
+
+> **Correction to earlier note:** the 6181 is *not* a fixed-206-byte device. It is 203/304 dpi and can
+> rasterize 210 mm (1616 dots) **or** 216 mm (1648 dots = the old "206 bytes/row" figure) paper. The
+> `supportMaxWidth = 206` figure seen in the community docs corresponds to the 216 mm raster at 200 dpi.
+
+## Byte commands (seen from smali `array-data`)
+
+`B3.c` is the BLE/transport dispatcher; `.e(cb, bytes)` = write-without-response, `.d(...)` = write-with-response.
+
+### Enable / stop print job (AiYin pair)
+
+```
+enablePrinterLuck()  ->  10 FF FE 01        (array: 0x10 0xFF 0xFE 0x01)
+stopPrintJobLuck()   ->  10 FF FE 45        (array: 0x10 0xFF 0xFE 0x45)
+stopPrintJobLuckSimple() -> 10 FF FE 45
+```
+
+### Paper type (A4)
+
+```
+setA40aPaperTypeNoCallback(n) ->  10 FF 10 03 nn
+    nn = 1  roll      (printOnce)
+    nn = 2  tag/label (printTagOnce)
+    nn = 3  fanfold   (printFolderOnce)
+    nn = 4  tattoo    (printTattooOnce)
+```
+
+### Generic paper type (base class, byte `1F 80`)
+
+```
+doSetPaperType(p1, p2) ->  1F 80 p1 p2     (array: 0x1F 0x80 xx yy)
+```
+
+### Transport frame (sendDataNew, base)
+
+```
+header  FC FF          (array: 0xFC 0xFF)
+length  u16 BE  (payload+1)
+cmd + data + xorEndByte   (checksum = XOR of previous bytes)
+```
+
+## Print sequence (seen, `AiYinA4Device` / `BaseLujiangNormalDevice`)
+
+For every job (roll/tag/fanfold/tattoo):
+
+1. `setA40aPaperTypeNoCallback(n)` → `10 FF 10 03 nn`
+2. `printerWakeupLuck()`
+3. `enablePrinterLuck()` → `10 FF FE 01`
+4. `sendBitmap(bitmap)` → rasterize + compress + frame (`1F 10` zlib block inside
+   `PrinterImageProcessor.getBitmapByteArrayCompress`), streamed via `B3.c.e`
+5. `printLineDotsLuck(getEndLineDot())` — end-of-job line feed = **80 dots** for the 6181
+6. `stopPrintJobLuck(cb)` → `10 FF FE 45` (awaits filter-match ack)
+
+## Flow control (seen)
+
+- Buffer-overrun report detected by `BaseNormalDevice.isDiscardingDataReport([B)`:
+  6 bytes, `0xFF 0x10 xx xx xx xx` (first byte `0xFF`, second `0x10`).
+- `DISCARDING_MAX_MS = 0xEA60` (60 000 ms) discard window.
+
+## Density / speed (seen)
+
+- `minDensity=0`, `maxDensity=4` (6181); base default `minSpeed=0`, `maxSpeed=8`.
+- Gray levels default list `[4, 8, 16]`.
+
+## Status vs inference
+
+- `10 FF FE 01` / `10 FF FE 45` / `10 FF 10 03 nn` / `1F 80 xx yy` / `FC FF` framing:
+  **promoted from inferred → seen** (vendor smali).
+- 1616/1648/2300 dot constants: **seen** (`A4DotSize`).
+- "206 bytes/row" and "2360 rows/sheet": re-labeled — actual is 1648 dots (206 B) @ 200 dpi,
+  height 2300 rows for 297 mm (2360 was an approximation / wrong tier).
+- Back-feed "walk" command: **[inferred]** (not yet located in smali; under `printerPositionLuck`).
+
+## Actionable path (unchanged)
+
+- The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver
+  (e.g. `JeanneD4RK/fichero-6181-cups-docker`) on arm64/amd64 Linux rather than a phone.
