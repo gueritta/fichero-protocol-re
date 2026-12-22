@@ -161,3 +161,29 @@ standard_write_delay_ms = 50
   `1B BB xx`, `10 FF 20 F0/F1` probes, 50 ms write delay.
 - Still no `d82` profile in their repo — the 6181 remains a "todo" there; our protocol doc is
   ahead of them.
+
+---
+
+## 8. Second cross-check — `tjorim/thermalprinter-ble` (DingDang / "Cintia D80" family)
+
+Repo: https://github.com/tjorim/thermalprinter-ble — an async Python BLE library whose own
+reference docs say **"DingDang Printer Bluetooth Protocol"**. Same GATT profile as us
+(service `0000ff00`, write `ff01`, notify `ff03`), but a *different* command dialect — this
+explains the "same as ByteCintia D80 / a lucky jingle model / dingdang" question:
+
+| | our 6181/4777 (Luck normal, `com.lj.fichero`) | tjorim (DingDang family) |
+|---|---|---|
+| init | `10 FF FE 01` | `10 FF 40`, `10 FF F1 03`, `10 FF 12 00 00` |
+| finish | `10 FF FE 45` | `1B 4A 64` (+ zero pad), `10 FF F1 45` |
+| raster | `1D 76 30` LE raw, `1F 10` zlib | `1B 2A 21` ESC `*` m=33, then `1B 4A 01` per line |
+| image ack | `AA` on FF01 | `AA` on FF03 ("termination signal") |
+| label mode | `1F 80 01 ..` paper type | `1A 0C FF` / `1A 0C 00` |
+| feed | `1B 4A 50` | `1B 4A nn` (same opcode) |
+
+So `10 FF F1 03/45` — which TiMini-Print also carries as its Luck-normal dialect — is the
+**DingDang/Cintia** enable pair, not a Luck one. Our smali and all hardware runs use
+`10 FF FE 01/45`, so this is yet another reason to keep `F1 xx` marked
+**[external / unconfirmed on the 6181]** until grepped in the fichero dex (it is absent
+from the 17.7 k smali files checked 2026-12-22 — the dex contains only `10 FF F1 45` in
+`BaseLujiangA4Device` and `10 FF 20 F0/F1`, `10 FF 40`, `10 FF 70`, `10 FF 50 F1`, `10 FF 11`,
+`10 FF 13`, `10 FF 04`, `10 FF 20 EF/A0/F2`, `10 FF B0` in `BaseNormalDevice`).
