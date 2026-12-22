@@ -80,3 +80,8 @@ with a real BLE adapter (not the phone's proot, which has no BLE).
 
 - **6181** → CUPS driver on arm64/amd64 Linux (e.g. `JeanneD4RK/fichero-6181-cups-docker`).
 - **4777** → `marffinn/FicheroStudio-Mini-Thermal-Printer` (Windows WPF) today; spec here for a phone/ESP32 port.
+
+External cross-check: [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) compares the smali-derived specs
+against the open-source `smeinecke/TiMini-Print` implementation (6181 recognized as
+`unsupported_todo_luck_aiyin_a4_fichero_6181` → predicted `d82`, no profile yet; confirms `1D 76 30` LE,
+`1F 10` zlib BE, `10 FF 40` status and `AA` ack; adds unconfirmed command shapes to grep for).

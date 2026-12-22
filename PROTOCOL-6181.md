@@ -305,9 +305,17 @@ the whole "uncompressed doesn't work" confusion. The `AA` ack only appears when
 the printer is healthy: it is a reliable accept signal.
 
 ### Still open
-- Confirm the post-restart status byte (`10 FF 40` → expect `0x00` or `0x03`).
-- Re-run `fichero6181-uncompressed-LE.xml` (header `1D 76 30 00 CA 00 08 00`, LE
-  geometry, 82 chunks) on the healthy printer. That is the only untested frame
-  variant: if it prints, the 6181 accepts both `1D 76 30` (LE) and `1F 10` (BE zlib).
-- `1D 0C` (D11s form feed) vs our `1B 4A 50` end-of-job feed; `10 FF 84 nn` vs the
-  6181's `10 FF 10 03 nn` paper-type command.
+- Read the model/firmware strings: `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware), both gb2312
+  per TiMini-Print `runtime/luck_normal.py` and the D11s doc. Never sent to the 6181. On the wire
+  this should answer with a `FICHERO_6181`-family name and settle the AiYin/D82 identity from the
+  device itself rather than from smali class names.
+- `1D 0C` (position/feed) vs our verified `1B 4A 50` end-of-job feed; `10 FF 84 nn` vs the 6181's
+  `10 FF 10 03 nn` paper-type command.
+- Commands named by TiMini-Print but **not** found in `com.lj.fichero` smali: enable/finalize pair
+  `10 FF F1 03` / `10 FF F1 45` (our smali + all hardware runs use `10 FF FE 01/45`), gray raster
+  `1D 47 59 gg`, adjust `1F 11 <marker>`, reverse feed `1F 11 11 nn`, page markers `1B BB CC/BB/AA`.
+  Grep the smali for these before treating them as real on the 6181. See
+  [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) for the full cross-check.
+- TiMini-Print's BLE profile uses a flat **50 ms** delay between 20-byte writes; ours is
+  callback-paced with 0 ms. Both work; a driver that does not await the write callback should use
+  the 50 ms default.
