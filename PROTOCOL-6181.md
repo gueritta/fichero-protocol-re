@@ -97,6 +97,24 @@ doSetPaperType(p1, p2) ->  1F 80 p1 p2     (array: 0x1F 0x80 xx yy)
 
 ```
 
+### Printer → host notifications — `FB xx` (seen on the wire 2026-12-22, **not** in smali)
+
+```
+FB 00   idle / ready        (observed alternating with FB 02, ~1.5 s apart during a print)
+FB 02   printing / busy     (hypothesis — value not yet correlated with a known state)
+```
+Arrives on the notify characteristic (FF03 in the ble-web log). **Not found in
+`com.lj.fichero` smali** — this family is visible only on the wire. It is the only status
+signal we have that works when `10 FF 40` is silent (see the 2026-12-22 run: `10 FF 40`
+returned nothing, `FB` kept coming).
+
+### Ack timing — `AA` can arrive late
+
+`AA` on FF01 is the per-frame accept ack (see the 2026-12-20 record). It is **not always
+prompt**: in the 2026-12-22 full-page run the driver's 15 s wait expired at 21:03:50 and
+`AA` arrived at 21:03:51 (1 s late). A fixed 15 s timeout for a 380 KB frame is too tight —
+wait on the write callback, or wait longer. Do not treat a timeout as a rejection.
+
 ### Wakeup / end-line feed (base class, `BaseNormalDevice`) — **[seen]**
 
 ```
@@ -365,7 +383,110 @@ The earlier `fichero6181-uncompressed.xml` (BE header) was malformed -- that was
 the whole "uncompressed doesn't work" confusion. The `AA` ack only appears when
 the printer is healthy: it is a reliable accept signal.
 
+## Hardware verification — 2026-12-22 (model / firmware / battery read) ✅
+
+`ble-web/` (connected `FICHERO_6181`, service `FF00`), over 127.0.0.1:8090.
+All replies arrived as notifications on **FF03**; the log recorded each raw frame twice
+(FF01 + FF03 both subscribed, same payload) — the timestamp is identical.
+
+| Query | Reply (raw hex) | Decoded |
+|---|---|---|
+| `10 FF 20 F0` model | `46 49 43 48 45 52 4F 5F 36 31 38 31` | **`FICHERO_6181`** |
+| `10 FF 20 F1` firmware | `56 33 2E 30 2E 30 5F 59 43` | **`V3.0.0_YC`** |
+| `10 FF 50 F1` battery | `02 29` | status `02`, percent `0x29` = **41** |
+| `10 FF 40` status | *(no reply)* | "No status reply (may be idle/blocked)" |
+
+### What this settles
+
+- **Model string confirmed by the device itself**: `FICHERO_6181`. The advertise name is
+  `FICHERO_6181_BLE` (2026-12-20 note) but the *firmware* model string is the bare
+  `FICHERO_6181`. The reporter uses this to pick the device class.
+- **Firmware = `V3.0.0_YC`** — a `V`-prefixed version with a `_YC` vendor suffix, NOT the
+  `D1_LJ20C_` prefix that would route the 4777 to the Lujiang `PPD1` path. So this 6181 is
+  the plain `AiYin` lane, i.e. the `10 FF FE 01/45` pair, which is what it has always used.
+- **Battery 41 %**, status byte `02`. Consistent with the `10 FF 50 F1` → `[status, percent]`
+  format documented from the D11s lineage; the percent byte is direct (`0x29` = 41), no
+  nibble swap.
+- **`10 FF 40` returned nothing** — only a `00` notify at 20:59:45 before the driver gave
+  up at 20:59:47. This is the idle state: no status frame at all, **not** the `02 B9 00`
+  latch. So the printer is currently healthy and the latch is not set.
+
+### The firmware-version query is what the class table needed
+
+`OPEN-QUESTIONS.md` P0 step 1 said "record the gb2312 strings". Done: `FICHERO_6181` /
+`V3.0.0_YC`. The per-device-class table in this file is now anchored on the device's own
+model string, not only on smali class names — which is exactly the input the 4777
+dual-mode `D1_LJ20C_` test needs.
+
+### Print run 2026-12-22 — `FB xx` progress family (NEW, undocumented) ✅
+
+Same connection, framing `1D 76 30` raw, 1616 dots wide, chunk 20, threshold 169.
+Log timeline (ble-web, 21:03–21:04):
+
+```
+[21:03:32] notify FB 02
+[21:03:34] stream done in 15547 ms          <- 202B x 1885 rows = 380778 B, 19039 chunks
+[21:03:50] No AA ack within 15 s
+[21:03:51] job sent
+[21:03:51] notify AA
+[21:03:51] notify FB 00
+[21:03:52] notify FB 02
+[21:04:19] job 202B x 1885 rows, framing=raw
+[21:04:19] frame 380778 bytes (19039 chunks)
+```
+
+Then a continuous heartbeat at ~1.5 s intervals while printing:
+
+```
+[21:06:21] notify FB 00
+[21:06:21] notify FB 02
+[21:06:23] notify FB 00
+[21:06:23] notify FB 02
+... (repeats)
+```
+
+**`FB xx` is a 2-byte notification family never documented before this run.** It was not in
+`PROTOCOL-6181.md`, `PROTOCOL-TRANSPORT.md` or `ble-web/protocol.js` (grep: 0 hits).
+Observed values: `FB 00` and `FB 02`, alternating, ~1.5 s apart, starting right after the
+`AA` accept ack and continuing for the whole print.
+
+Working hypothesis (not confirmed): `FB 00` = idle/ready, `FB 02` = printing/busy. The
+alternating pair reads like a polled state heartbeat. It's the closest thing to a
+"still alive" signal we've seen — and it's **independent of `10 FF 40`**, which stayed
+silent in the earlier probe. If that holds, `FB` is the cheap status channel the
+community drivers were missing.
+
+**What else this run settled:**
+- **The 15 s `AA` timeout is too tight.** The driver logged `No AA ack within 15 s` at
+  21:03:50, then `AA` arrived at 21:03:51 — **1 s late**. The ack is real; the wait window
+  is just short for a 380 KB frame. Raise the wait or wait on the write callback instead.
+- **Full-page transfer works at 20-byte chunks**: 380 778 B in 15 547 ms ≈ 24.5 KB/s.
+  No credit stall observed — the FF03 credit protocol was never needed for this page
+  (though that may be because it was never exercised).
+- **`FB` started before the `AA` ack** (21:03:32, before the stream-done at 21:03:34), so
+  the frame family is not gated on the ack.
+
+### Self-test label printed — model/FW confirmed on paper ✅
+
+The post-run print was the printer's **own info label** (photo 2026-12-22). It carries:
+
+| Field | Value |
+|---|---|
+| `B/T` | `FICHERO_6181` |
+| `F/W` | `V3.0.0_YC` |
+| `S/N` | `D4132W3S2613109` |
+| QR | Download APP / Not Connected / More information about FICHERO |
+
+**This confirms both BLE query decodes on paper**: `10 FF 20 F0` → `FICHERO_6181` and
+`10 FF 20 F1` → `V3.0.0_YC` are exactly what the firmware prints for itself. No encoding
+artifact — the byte-level decode was correct.
+
+The **serial** is new — never queried over BLE. `10 FF 70` (all-info, pipe-delimited
+`BT_NAME|MAC_CLASSIC|MAC_BLE|FIRMWARE|SERIAL|BATTERY`) is the candidate command to read it.
+
 ### Still open
+
+
 
 - Read the model/firmware strings: `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware), both gb2312
   per TiMini-Print `runtime/luck_normal.py` and the D11s doc. Never sent to the 6181. On the wire

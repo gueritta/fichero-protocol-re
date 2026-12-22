@@ -21,12 +21,19 @@ calling `F1` "the DingDang pair only" was wrong — it is a *class* split, and D
 in the same class as the `LuckP_D1X_` devices.
 
 **Test (5 steps, 1 device each, ~10 min):**
-1. `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware) — record the gb2312 strings. This is
-   the missing input for every other decision.
+1. ~~`10 FF 20 F0` (model) and `10 FF 20 F1` (firmware) — record the gb2312 strings.~~
+   **DONE 2026-12-22** → `FICHERO_6181` / `V3.0.0_YC` (verified on paper by the printer's own
+   info label; serial `D4132W3S2613109`). See `PROTOCOL-6181.md` § "Hardware verification".
 2. Send the pair for the model you recorded, print a 3-row test bitmap.
 3. If no ink: send the other pair on the same device. Record which one produced ink.
 4. Record the ack bytes for each (FF01 / FF03) — `AA` is expected on the AiYin path.
 5. Only then: wire model → pair selection into `ble-web/protocol.js`.
+
+**New since 2026-12-22: the `FB xx` notification family** (see `PROTOCOL-6181.md`).
+Not in smali; only on the wire. `FB 00` / `FB 02` alternate ~1.5 s apart during a print and
+are the only status signal that works when `10 FF 40` is silent. Also: the `AA` ack can
+arrive **after** a 15 s wait (observed 1 s late on a 380 KB frame) — do not treat a timeout
+as a rejection.
 
 **Note:** `10 FF 40` status is not queried by any community driver. It should be read at
 least once per connection; `0xB9` is a latch cleared only by a **power cycle**, not by
