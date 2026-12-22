@@ -242,7 +242,7 @@ which is why the 30-write full-page macro stalled after chunk 22.
 
 - "206 bytes/row" and "2360 rows/sheet": re-labeled — actual is 1648 dots (206 B) @ 200 dpi,
   height 2300 rows for 297 mm (2360 was an approximation / wrong tier).
-- Back-feed "walk" command: **[inferred]** (not yet located in smali; under `printerPositionLuck`).
+- Back-feed "walk" command: **resolved 2026-12-22** — `printerPositionLuck()` is `1D 0C`, a 2-byte position command with no operand; there is **no** reverse-feed command in the 6181 SDK. See § "Smali re-read 2026-12-22".
 
 ## Hardware verification — 2026-12-20 ✅ (nRF Connect 4.29.1, phone)
 
@@ -483,6 +483,87 @@ artifact — the byte-level decode was correct.
 
 The **serial** is new — never queried over BLE. `10 FF 70` (all-info, pipe-delimited
 `BT_NAME|MAC_CLASSIC|MAC_BLE|FIRMWARE|SERIAL|BATTERY`) is the candidate command to read it.
+
+## Smali re-read 2026-12-22 — five gaps closed (apktool tree, `com.luckprinter.sdk_new`)
+
+Second pass over `/sdcard/Download/fichero-work/apktool` (`smali_classes2`), answering the
+four open questions from the wire run plus one bonus.
+
+### Serial number command — `10 FF 20 F2` **[seen]**
+```
+printerSNLuck(ResultCallback<String>)
+  -> 10 FF 20 F2          (4 B: 0x10 -0x1 0x20 -0x0E)
+```
+Sibling of model `10 FF 20 F0` and firmware `10 FF 20 F1`. Reply is read with
+`BaseDevice.byteToString` and trimmed, then `setSn(...)` — i.e. the label value
+`D4132W3S2613109` should come back as a plain ASCII/GB2312 string. **Never sent to the 6181.**
+`10 FF 70` (`printerInfoLuck`) is the pipe-delimited all-params command — a different, 3-byte
+command; its reply is `split("\\|")` into `PrinterAllParamData` (2 fields when short).
+
+### Reverse feed — `1D 0C`, and it is NOT a reverse feed **[seen]**
+```
+printerPositionLuck()  ->  1D 0C      (2 B: 0x1D 0x0C)
+```
+Called from the job-end paths (`BaseNormalDevice:3784`, `:4140`) right before
+`adjustPositionAuto(0x50)` and `stopPrintJobLuck`. It is a single 2-byte position/feed
+command, **not** a byte-count-taking reverse feed — the `nn` operand that the TiMini report
+shows for `1F 11 11 nn` does not exist here.
+
+What is actually called at job end on this device:
+```
+printerPositionLuck()          -> 1D 0C
+adjustPositionAuto(0x50)       -> 0x50 = 80 dots
+printLineDotsLuck(0x50)        -> 1B 4A 50   (same opcode; overridden, delegates to super)
+stopPrintJobLuck(cb)           -> 10 FF FE 45
+```
+So the "back-feed walk" line in § Open questions is resolved: **no reverse feed exists in the
+6181 SDK**. `1F 11 11 nn` remains a TiMini/D11s-only command, unverified here.
+
+### `isOverheat` — bit 4, OR'd with bit 6 gate **[seen]**
+`lambda$printerStatusLuck$6` reads `byte[0]` once and shifts out each bit:
+```
+bit0 -> isPrinting      bit3 -> isLackElec
+bit1 -> isOpen          bit4 -> v6  (overheat)
+bit2 -> isLackPaper     bit5 -> isRecharge
+bit6 -> gate
+if (bit6 == 1 || bit4 == 1) v0 = 1
+setIsOverheat(v0)
+```
+So `isOverheat = bit4 || bit6` — the JS `!!(b & 0x10) || !!(b & 0x40)` in
+`protocol.js:77` is **correct** and the "bit6 gate/overheat disagreement" note can be dropped.
+
+### Compression — `setCompress(false)` confirmed, no runtime flip **[seen]**
+`AiYinA4Device.<init>` line 19: `const/4 v0, 0x0` → `invoke-virtual setCompress(Z)`. There is
+no other `setCompress` call on the 6181 path. The Fichero app's "Compression: on" toggle in the
+UI therefore does **not** route through `isCompress`; it almost certainly selects a
+compression *way* (`setCompressWay`, a separate int field set by MT40/MT50/T210/BaseLujiangNewA4,
+not by AiYinA4Device). The differential test (print with the toggle on/off, diff frames) is
+still the only way to settle which framing the toggle actually picks.
+
+### `FB xx` — not in the SDK at all **[negative]**
+Zero `0xFB` constants anywhere under `com.luckprinter.sdk_new` (the only `0xfb` hits in the
+APK are `PrinterEnum` ordinals for `D400_PRINTER`, plus unrelated zxing/mlkit/okhttp tables).
+The only frame-type byte-discriminators the SDK has are `-0x56` (`0xAA`, the ack filter in
+`AiYinA4Device$1/$6` and every other device's `isFilter`) and `isDiscardingDataReport`
+(`FF 10 ..`, 6 bytes). So `FB 00` / `FB 02` are produced by the **firmware** and ignored by the
+vendor app — the app has no handler and no filter for them. They stay a wire-only, host-side
+discovery (hypothesis unchanged: `FB 00` idle, `FB 02` busy).
+
+### Device class confirmed — `Fichero6181 extends AiYinA4Device` **[seen]**
+`PrinterEnum.FICHERO_6181_PRINTER` → `const-class aiyin/Fichero6181`, name prefix
+`FICHERO_6181`. Its `printOnce` is exactly:
+```
+setA40aPaperTypeNoCallback(1)
+printerWakeupLuck()             -> 00 x12
+enablePrinterLuck()             -> 10 FF FE 01
+sendBitmapWaitOk(bmp, cb)       -> BaseNormalDevice.sendBitmap(...)
+   (on success: no further call — the feed/stop come from the job path, see above)
+```
+Constructor: `setMinDensity(0)`, `setMaxDensity(4)`, `setEndLineDot(0x50)`.
+
+**Consequence for `ble-web`:** the enable pair is `10 FF FE 01` / `10 FF FE 45` (as documented),
+and a bare `1B 4A 50` feed without a preceding `enablePrinterLuck()` is not a path the app ever
+takes — it sends `enable → bitmap → (ack) → position → 80-dot feed → stop`.
 
 ### Still open
 

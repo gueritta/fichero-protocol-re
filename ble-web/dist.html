@@ -99,6 +99,7 @@ const CMD = {
   model:    [0x10, 0xFF, 0x20, 0xF0],  // gb2312 model string
   firmware: [0x10, 0xFF, 0x20, 0xF1],  // gb2312 firmware string
   battery:  [0x10, 0xFF, 0x50, 0xF1],
+  serial:   [0x10, 0xFF, 0x20, 0xF2],  // gb2312 serial string (printerSNLuck)
 };
 
 // 6181: 1616 dots (203 dpi) ; 4777: 384 dots (200 dpi)
@@ -296,7 +297,7 @@ $('disconnect').onclick = () => {
 
 $('probe').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
-  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['battery', CMD.battery]]) {
+  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['serial', CMD.serial], ['battery', CMD.battery]]) {
     notifyQueue.length = 0;
     await writeChunks(new Uint8Array(cmd));
     const v = await waitNotify(b => b.length > 1 && !(b.length === 3 && b[0] === 0x02), 2000);
@@ -339,9 +340,10 @@ async function status() {
   if (!writeChar) { log('Not connected'); return; }
   notifyQueue.length = 0;
   await writeChunks(new Uint8Array(CMD.status));
-  const v = await waitNotify(b => b.length >= 3 && b[0] === 0x02, 2500);
+  const v = await waitNotify(b => b.length >= 1 && b.length <= 4, 2500);
   if (!v) { log('No status reply (may be idle/blocked)'); return; }
-  const st = decodeStatus(v[2]);
+  log('status raw=' + [...v].map(b => b.toString(16).padStart(2,'0')).join(' '));
+  const st = decodeStatus(v[0]);  // smali: bitfield is byte[0]
   log('status byte 0x' + v[2].toString(16).toUpperCase().padStart(2, '0') + ' ' + JSON.stringify(st));
 }
 
@@ -362,7 +364,7 @@ async function runJob(rows, height, rowBytes, framing) {
   log(`stream done in ${Math.round(performance.now() - t0)} ms`);
   const ack = await waitNotify(b => b.includes(0xAA), 15000);
   if (ack) log('ACK: AA'); else log('No AA ack within 15 s');
-  await writeChunks(new Uint8Array(CMD.feed));
+  await writeChunks(new Uint8Array(CMD.feed()));
   await sleep(100);
   await writeChunks(new Uint8Array(CMD.stop));
   log('job sent');
@@ -407,7 +409,7 @@ $('print').onclick = async () => {
 
 $('feed').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
-  await writeChunks(new Uint8Array(CMD.feed)); log('feed sent');
+  await writeChunks(new Uint8Array(CMD.feed())); log('feed sent');
 };
 $('status').onclick = status;
 </script>

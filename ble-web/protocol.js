@@ -13,6 +13,7 @@ export const CMD = {
   model:    [0x10, 0xFF, 0x20, 0xF0],  // gb2312 model string
   firmware: [0x10, 0xFF, 0x20, 0xF1],  // gb2312 firmware string
   battery:  [0x10, 0xFF, 0x50, 0xF1],
+  serial:   [0x10, 0xFF, 0x20, 0xF2],  // gb2312 serial string (printerSNLuck)
 };
 
 // 6181: 1616 dots (203 dpi) ; 4777: 384 dots (200 dpi)

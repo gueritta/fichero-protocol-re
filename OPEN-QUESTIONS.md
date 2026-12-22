@@ -78,7 +78,8 @@ adjust, `1D 47 59 gg` gray raster (both from TiMini-Print, neither found in
 - `1D 0C` (position/feed) vs the verified `1B 4A 50` end-of-job feed.
 - `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper-type command.
 - reverse feed `1F 11 11 nn`; page markers `1B BB CC/BB/AA`.
-- `10 FF 40` bit6: we read it as `gate`, the D11s doc says `overheat`. Unresolved.
+- `10 FF 40` bit6: **resolved 2026-12-22** — `lambda$printerStatusLuck$6` ->
+  `isOverheat = bit4 || bit6`; our `protocol.js:77` is correct. Unresolved: no longer.
 - back-feed "walk" command (`printerPositionLuck`) — not found in smali.
 - FCC cross-certification lead: Xiamen Deyin shares the register contact
   `986250419@qq.com` with Lujiang. Would confirm whether the two legal entities share
