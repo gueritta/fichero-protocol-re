@@ -100,10 +100,11 @@ which is why the 30-write full-page macro stalled after chunk 22.
   `set(0)` on disconnect (`Z9/a` line ~672). No code path ever seeds it → the printer must
   send the first `01 NN` before any image byte can move.
 
-- **Chunk cost:** `Z9/f.p = 0x14` (20 B). Per iteration the sender computes
-  `packCount = ceil(remaining / 20)`, writes one pack, then `credit -= packCount`
-  (`neg-int; addAndGet`) and logs `after send credit:%d`. Credits therefore count
-  **packs of 20 B**, not bytes.
+- **Chunk cost:** `Z9/f.p = 0x14` (20 B). Each loop iteration takes `packCount = ceil(remaining/20)`
+  packs, clamps it to `credit-1` when `credit > packCount` (`if-lt; add-int/lit8 -0x1`), so the
+  sender **always keeps 1 credit in reserve**; the actual write length is
+  `min(packCount*20, remaining)`. After the write: `credit -= packCount` (`neg-int; addAndGet`)
+  and log `after send credit:%d`. Credits therefore count **packs of 20 B**, not bytes.
 
 - **Wait / abort:** if `credit == 0` at loop top → log `waiting credit > 0...`, spin until
   `credit > 0` or `nanoTime - start > 0x6FC23AC00` (**30 000 ms**) → log
