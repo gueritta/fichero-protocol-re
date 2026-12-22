@@ -344,7 +344,7 @@ async function status() {
   if (!v) { log('No status reply (may be idle/blocked)'); return; }
   log('status raw=' + [...v].map(b => b.toString(16).padStart(2,'0')).join(' '));
   const st = decodeStatus(v[0]);  // smali: bitfield is byte[0]
-  log('status byte 0x' + v[2].toString(16).toUpperCase().padStart(2, '0') + ' ' + JSON.stringify(st));
+  log('status byte 0x' + v[0].toString(16).toUpperCase().padStart(2, '0') + ' ' + JSON.stringify(st));
 }
 
 async function runJob(rows, height, rowBytes, framing) {
