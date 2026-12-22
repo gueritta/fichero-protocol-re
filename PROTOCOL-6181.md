@@ -88,8 +88,16 @@ For every job (roll/tag/fanfold/tattoo):
    `getBitmapConvert` says the uncompressed path is taken:
 
    ```
-   1D 76 30 00 | rowBytes_hi rowBytes_lo | height_hi height_lo | raw 1-bit data
-   ^          ^  (1D=29 76=118 30=48  gray=0)      u16 BE       u16 BE
+   1D 76 30 | gray | rowBytes LI LE | height LE | raw 1-bit data
+   ^ (1D=29 76=118 30=48)   ^ mode=0     u16 LE      u16 LE
+   Byte order settled from the smali: PrinterImageProcessor.getBitmapByteArray
+   writes rem-int (low byte) first then div-int (high byte) -> LITTLE-endian
+   for both fields (see lines ~660-700). The `1D 76 30` family is GS v 0,
+   which is little-endian by spec; a D11s hardware-verified reference confirms
+   `1D 76 30 mm xL xH yL yH`. NOTE: our fichero6181-uncompressed.xml sent the
+   header BIG-endian (00 CA 00 08) -> geometry read as rowBytes=0xCA00,
+   height=0x0800 -> garbage -> no ink. That probe was malformed.
+   (The `1F 10` + zlib path is the opposite: BIG-endian, see below.)
    ```
    Total = 8 + rowBytes*height bytes, no zlib, no length field. **But that reading is
    contradicted by hardware:** the one documented success (2026-12-20) sent the
@@ -241,9 +249,37 @@ Other failed probes the same day (all fed paper, no ink):
 - `fichero6181-uncompressed.xml` (98 writes, `1D 76 30` 1624-byte frame) — ran to
   frame 81 → feed → stop, no ink, no `AA`
 
-Lead: the one-time `0xB9` status (isPrinting/isOverheat/isLackElec set) is the only
-state difference found vs. 2026-12-20. Suspects: printer not in a job state when the
-frame is written, or a stale/blocked state (overheat/lackElec) the firmware will not
-clear. **Open: does the printer accept a bitmap only after `10 FF 40` reports a clean
-status, i.e. should a `10 FF 40` precede the frame?** Not yet tested — the next
-hardware probe.
+## Hardware verification — 2026-12-22 ✅ (power-cycle cleared the state)
+After the failed probes above the printer was **power-cycled by the user**, then the
+same job was re-sent from the nRF macro list: **ink printed** (8-row `FF 00` comb,
+first ink since 2026-12-20). Nothing about the frame, chunking or command sequence
+changed between the failed run and this one — the only difference is the restart.
+
+Conclusion: the 12-22 failures were a **latch state**, not a frame-format problem.
+Evidence chain:
+- `10 FF 40` returned status `0xB9` = isPrinting=1, isLackElec=1, isOverheat=1,
+  isRecharge=1.
+- With that status the printer feeds paper but emits no dots and sends **no `AA`**
+  ack for the bitmap; FF03 stays `01 03`.
+- `10 FF 04` (`setRecoveryLuck`) and re-enabling notifications did not clear it.
+- A power cycle clears it and the byte-identical job prints.
+
+### Durable fix (operational rule, not a code change)
+1. `10 FF 40` before every job (the SDK's `getStatusBeforePrint` does this).
+2. Treat a status byte with **bit0 (isPrinting) set while no job is running**, or
+   any of isLackElec / isOverheat set, as a **blocked device**: do not send the frame.
+   Report it and tell the user to power-cycle the printer (~5 s off).
+3. The D11s reference (`PROTOCOL` doc supplied 2026-12-22) puts **bit6 = overheated**
+   and says `0x00` = ready; our smali decode puts bit4 = overheat and gates on bit4 or
+   bit6. The two tables disagree on which bit carries overheat — treat *any* high byte
+   (bit4/bit5/bit6) as a blocker until a clean `0x00`/`0x03` is observed on hardware.
+4. `10 FF 04` is **not** a sufficient reset; it was sent and the state persisted.
+   The D11s doc calls it factory-reset/reset — unverified on the 6181.
+
+### Still open
+- Confirm the post-restart status byte (`10 FF 40` → expect `0x00` or `0x03`).
+- Re-run `fichero6181-uncompressed-LE.xml` (header `1D 76 30 00 CA 00 08 00`, LE
+  geometry, 82 chunks) on the healthy printer. That is the only untested frame
+  variant: if it prints, the 6181 accepts both `1D 76 30` (LE) and `1F 10` (BE zlib).
+- `1D 0C` (D11s form feed) vs our `1B 4A 50` end-of-job feed; `10 FF 84 nn` vs the
+  6181's `10 FF 10 03 nn` paper-type command.
