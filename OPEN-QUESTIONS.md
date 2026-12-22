@@ -66,21 +66,35 @@ before implementing the `FC FF` envelope, which **has never been observed on the
 is probably a dead path** (see the caveat in `PROTOCOL-6181.md`). Do not implement it on
 spec.
 
-## P1 — density and speed
+## P1 — density and speed — RESOLVED 2026-12-22 (0xMH D11s cross-audit)
 
 `minDensity=0`, `maxDensity=4` for the 6181; base `minSpeed=0`, `maxSpeed=8`; gray levels
-`[4, 8, 16]`. No command for these has been verified on the wire. Candidate: `1F 11 <marker>`
-adjust, `1D 47 59 gg` gray raster (both from TiMini-Print, neither found in
-`com.lj.fichero`).
+`[4, 8, 16]`. The commands exist in `BaseNormalDevice` (inherited by the 6181) and are
+hardware-verified by 0xMH on the D11s, which shares that base class:
+
+- set density `10 FF 10 00 nn` (`setDensityLuck`) / get `10 FF 11` (`getDensityLuck`)
+- set speed  `10 FF C0 nn` (`setSpeedLuck`) / get `10 FF 20 A0` (`getSpeedLuck`)
+
+See [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md). Still worth one 6181
+on-wire probe to confirm the 6181 firmware accepts them (low risk, same class). The
+TiMini candidates `1F 11 <marker>` / `1D 47 59 gg` stay unverified and are **not** the
+SDK's own density/speed path.
 
 ## P2 — unverified, low priority
 
-- `1D 0C` (position/feed) vs the verified `1B 4A 50` end-of-job feed.
-- `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper-type command.
-- reverse feed `1F 11 11 nn`; page markers `1B BB CC/BB/AA`.
-- `10 FF 40` bit6: **resolved 2026-12-22** — `lambda$printerStatusLuck$6` ->
-  `isOverheat = bit4 || bit6`; our `protocol.js:77` is correct. Unresolved: no longer.
-- back-feed "walk" command (`printerPositionLuck`) — not found in smali.
+- `1D 0C` vs `1B 4A 50` — **resolved 2026-12-22 (0xMH audit)**: both exist; `1D 0C` is the
+  job-end position command, `1B 4A 50` the end-of-job dot feed.
+- `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper type — **resolved 2026-12-22 (0xMH
+  audit)**: per subclass. D11s = `10 FF 84 nn` (`AiYinNormalDevice.setLabelPaper`),
+  6181 A4 = `10 FF 10 03 nn` (A40a). Both in the SDK.
+- page markers `1B BB CC/BB/AA` — **resolved 2026-12-22**: `setMarkPrintFirst` /
+  `setMarkPrintLast` / `setMarkPrintNotLast` (base class).
+- reverse feed `1F 11 11 nn` — still open; not in the 6181 SDK (TiMini/D11s-only claim).
+- `10 0C` feed — claimed by the 0xMH D11s doc, **not in the SDK smali**; probe candidate.
+- Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
+  select (flashSel + start/end). Unresolved; keep the no-fuzz warning.
+- `10 FF 04` label — SDK name `setRecoveryLuck`; 0xMH calls it "factory reset". Our 6181
+  test: it did NOT clear the 0xB9 latch (see PROTOCOL-6181.md). Treat as recovery, not reset.
 - FCC cross-certification lead: Xiamen Deyin shares the register contact
   `986250419@qq.com` with Lujiang. Would confirm whether the two legal entities share
   hardware. Registry-only, no device test.

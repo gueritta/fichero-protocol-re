@@ -46,7 +46,7 @@ Length guard: 13 <= len <= 0x140.
 | type | name        | payload                                | response |
 |------|-------------|----------------------------------------|----------|
 | 2    | hello/query | —                                      | type 2 (retried up to 10x at start) |
-| 3    | flash range | flashSel, startAddr u32 BE, endAddr u32 BE | type 3 |
+| 3    | flash range | flashSel, startAddr u32 BE, endAddr u32 BE | type 3 (0xMH D11s doc calls this "prepare erase" — semantics unresolved, keep the no-fuzz rule) |
 | 4    | data packet | flashSel, pktIdx u32 BE, lenHi, lenLo, 256B | type 4 |
 | 6    | checksum    | flashSel, startAddr u32 BE, endAddr u32 BE | type 6, payload[0..3] = u32 BE checksum |
 | 7    | finish/reset| —                                      | (no check in app) |

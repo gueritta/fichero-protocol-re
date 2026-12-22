@@ -12,6 +12,7 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [PROTOCOL-4777.md](PROTOCOL-4777.md) | Crafts&Co Mini Pocket Printer, model 4777 |
 | [PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md) | BLE transport: GATT layout, write pacing, notify characteristics |
 | [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) | Cross-check against TiMini-Print and other community implementations |
+| [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md) | Cross-audit of 0xMH/fichero-printer (Fichero D11s): claim-by-claim smali verification, differences from the 6181 |
 | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | **Open questions & test plan** — what to send next, in priority order |
 | [SESSION-2026-12-22.md](SESSION-2026-12-22.md) | Session log: hardware verifications, cross-checks, `ble-web/` first device test |
 

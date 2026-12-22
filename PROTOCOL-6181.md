@@ -80,15 +80,23 @@ Ack behaviour differs too: on the AiYin/6181 path the stop is answered by `AA` o
 (see the 2026-12-20 hardware record), and `AiYinA4Device$6.isFilter()` matches
 `data[0] == 0xAA` or the string `"OK"`.
 
-### Paper type (A4)
+### Paper type - per subclass (both **[seen]** in SDK; cross-audited vs 0xMH D11s doc 2026-12-22)
 
 ```
+6181 A4 (A40a subclass):
 setA40aPaperTypeNoCallback(n) ->  10 FF 10 03 nn
     nn = 1  roll      (printOnce)
     nn = 2  tag/label (printTagOnce)
     nn = 3  fanfold   (printFolderOnce)
     nn = 4  tattoo    (printTattooOnce)
+
+D11s (AiYinNormalDevice subclass):
+setLabelPaper(n)             ->  10 FF 84 nn
+    nn = 0  tag      (printTagOnce)
+    nn = 2  normal   (printOnce)
 ```
+
+Both opcodes exist in the SDK; which one applies follows the device subclass, not the brand.
 
 ### Generic paper type (base class, byte `1F 80`)
 
@@ -234,7 +242,7 @@ which is why the 30-write full-page macro stalled after chunk 22.
 
 ## Status vs inference
 
-- `10 FF FE 01` / `10 FF FE 45` / `10 FF 10 03 nn` / `1F 80 xx yy`: **seen** (vendor smali).
+- `10 FF FE 01` / `10 FF FE 45` / `10 FF 10 03 nn` / `10 FF 84 nn` / `1F 80 xx yy`: **seen** (vendor smali).
 
 - `FC FF` envelope: **RE only, never observed on the wire** - see the caveat at the
   transport-frame section. Not evidence.
@@ -353,7 +361,9 @@ Evidence chain:
    bit6. The two tables disagree on which bit carries overheat — treat *any* high byte
    (bit4/bit5/bit6) as a blocker until a clean `0x00`/`0x03` is observed on hardware.
 4. `10 FF 04` is **not** a sufficient reset; it was sent and the state persisted.
-   The D11s doc calls it factory-reset/reset — unverified on the 6181.
+   The D11s doc calls it factory-reset/reset — unverified on the 6181 (see the cross-audit
+   [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md): the SDK name is
+   `setRecoveryLuck`, "recovery command", not a proven factory reset).
 
 ### Post-restart status byte (confirmed 2026-12-22)
 After the power cycle, `10 FF 40` → FF03 reads **`01 03`** — the 2-byte credit
@@ -483,6 +493,8 @@ artifact — the byte-level decode was correct.
 
 The **serial** is new — never queried over BLE. `10 FF 70` (all-info, pipe-delimited
 `BT_NAME|MAC_CLASSIC|MAC_BLE|FIRMWARE|SERIAL|BATTERY`) is the candidate command to read it.
+Note: the SDK parser accepts 2/3/4/6/11 `|` fields and maps them by count, so the field
+list is device/firmware dependent (6-field form: [0]=BT, [3]=FW, [4]=SN, [5]=battery).
 
 ## Smali re-read 2026-12-22 — five gaps closed (apktool tree, `com.luckprinter.sdk_new`)
 
@@ -532,6 +544,54 @@ setIsOverheat(v0)
 So `isOverheat = bit4 || bit6` — the JS `!!(b & 0x10) || !!(b & 0x40)` in
 `protocol.js:77` is **correct** and the "bit6 gate/overheat disagreement" note can be dropped.
 
+### Status byte — full bit table **[seen]**
+
+`printerStatusLuck` (`10 FF 40`), `lambda$printerStatusLuck$6` reads `byte[0]` once:
+
+| bit | SDK field | 0xMH D11s label |
+|---|---|---|
+| 0 | isPrinting | printing |
+| 1 | isOpen | cover open |
+| 2 | isLackPaper | out of paper |
+| 3 | isLackElec | low battery |
+| 4 | overheat (alt) | overhead (alt) |
+| 5 | isRecharge | charging |
+| 6 | overheat | overheated |
+
+`isOverheat = bit4 || bit6`. SDK table and the D11s doc agree bit-for-bit.
+
+### Error reply — `FF nn` bitmask **[seen]**
+
+`AiYinUploadErrorCode.getUploadErrorCode`: a 2-byte reply starting with `FF` is an error;
+`nn` bits map to SDK error codes (bit0 → 2, bit1 → 1, bit2 → 0, bit3 → 3). 0xMH's D11s
+hardware labels: bit0 overheat, bit1 cover open, bit2 out of paper, bit3 low battery.
+On the 6181 treat any `FF nn` reply as an error; the per-bit labels are unverified here.
+
+### Base-class command inventory — cross-audited vs the 0xMH D11s doc 2026-12-22 **[seen]**
+
+All in `BaseNormalDevice`, inherited by both the 6181 and the D11s (hardware-tested on
+D11s by 0xMH). Full claim-by-claim table:
+[COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md).
+
+| purpose | command | SDK method |
+|---|---|---|
+| model | `10 FF 20 F0` | printerModelLuck |
+| firmware | `10 FF 20 F1` | printerVersionLuck |
+| serial | `10 FF 20 F2` | printerSNLuck |
+| boot version | `10 FF 20 EF` | getDeviceBoot |
+| battery | `10 FF 50 F1` → reply `[status, percent]` | getBatteryLuck |
+| status | `10 FF 40` | printerStatusLuck |
+| get density | `10 FF 11` | getDensityLuck |
+| set density | `10 FF 10 00 nn` | setDensityLuck |
+| get shutdown | `10 FF 13` | getShutTimeLuck |
+| set shutdown | `10 FF 12 HH LL` (BE minutes) | setShutTimeLuck |
+| get speed | `10 FF 20 A0` | getSpeedLuck |
+| set speed | `10 FF C0 nn` | setSpeedLuck |
+| get time format | `10 FF B0` | getTimeFormat |
+| get all (pipe-delimited) | `10 FF 70` | printerInfoLuck |
+| recovery (NOT a proven factory reset) | `10 FF 04` | setRecoveryLuck |
+| mark first / last / not-last | `1B BB CC` / `1B BB BB` / `1B BB AA` | setMarkPrintFirst / setMarkPrintLast / setMarkPrintNotLast |
+
 ### Compression — `setCompress(false)` confirmed, no runtime flip **[seen]**
 `AiYinA4Device.<init>` line 19: `const/4 v0, 0x0` → `invoke-virtual setCompress(Z)`. There is
 no other `setCompress` call on the 6181 path. The Fichero app's "Compression: on" toggle in the
@@ -569,19 +629,21 @@ takes — it sends `enable → bitmap → (ack) → position → 80-dot feed →
 
 
 
-- Read the model/firmware strings: `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware), both gb2312
-  per TiMini-Print `runtime/luck_normal.py` and the D11s doc. Never sent to the 6181. On the wire
-  this should answer with a `FICHERO_6181`-family name and settle the AiYin/D82 identity from the
-  device itself rather than from smali class names.
-- `1D 0C` (position/feed) vs our verified `1B 4A 50` end-of-job feed; `10 FF 84 nn` vs the 6181's
-  `10 FF 10 03 nn` paper-type command.
+- `1D 0C` (position/feed) vs `1B 4A 50` end-of-job feed — **resolved 2026-12-22 (0xMH audit)**:
+  both exist; `1D 0C` is the job-end position command, `1B 4A 50` the end-of-job dot feed.
+- `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper type — **resolved 2026-12-22 (0xMH audit)**:
+  per subclass. D11s = `10 FF 84 nn` (`AiYinNormalDevice.setLabelPaper`); 6181 A4 =
+  `10 FF 10 03 nn` (A40a). Both are in the SDK.
+- `10 0C` feed — claimed by the 0xMH D11s doc but **not present anywhere in the SDK smali**.
+  Unverified candidate; probe on the 6181 before documenting.
 - Commands named by TiMini-Print but **not** found in `com.lj.fichero` smali:
   - the enable/finalize pair `10 FF F1 03` / `10 FF F1 45`: **expected** - that pair belongs to
     the `LuckP_D1X_` / `DP_L1S` / `DP_D1` / DingDang class, not to `AiYin*` (see the
     per-device-class table). Do NOT 'fix' the 6181 to F1: it would break the 6181 exactly as
     FE breaks a DP-L1S.
   - still genuinely unverified on this device: gray raster `1D 47 59 gg`, adjust `1F 11 <marker>`,
-    reverse feed `1F 11 11 nn`, page markers `1B BB CC/BB/AA`. Grep the smali first. See
+    reverse feed `1F 11 11 nn`. Page markers are now resolved: `1B BB CC/BB/AA` =
+    setMarkPrintFirst/Last/NotLast (base class, **[seen]**). Grep the smali first. See
     [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md).
 - TiMini-Print's BLE profile uses a flat **50 ms** delay between 20-byte writes; ours is
   callback-paced with 0 ms. Both work; a driver that does not await the write callback should use
