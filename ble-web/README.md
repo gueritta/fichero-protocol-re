@@ -18,7 +18,7 @@ it straight from a Chromium-based browser served over LAN HTTPS.
 
 ## What it does
 
-- **Scan BLE** → filters on service `0x1FF00` and the names `FICHERO_6181` / `CRAFTS&CO`
+- **Scan BLE** → filters on service `0xFF00` and the names `FICHERO_6181` / `CRAFTS&CO`
 - **Connect** → discovers the FF00 service, takes the WRITE characteristic (ff02) and subscribes
   to notifications (ff01/ff03)
 - **Print** → image file *or* text → 1bpp raster → `10 FF FE 01`, 12×`00`, raster frame, `AA` ack
