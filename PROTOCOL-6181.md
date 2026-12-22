@@ -86,11 +86,53 @@ For every job (roll/tag/fanfold/tattoo):
 5. `printLineDotsLuck(getEndLineDot())` — end-of-job line feed = **80 dots** for the 6181
 6. `stopPrintJobLuck(cb)` → `10 FF FE 45` (awaits filter-match ack)
 
-## Flow control (seen)
+## Flow control — credit protocol (seen, `Z9/f` + `Z9/d` + `Z9/a`)
+The vendor image stream is **credit-gated**, not fire-and-forget. nRF Connect bypasses this,
+which is why the 30-write full-page macro stalled after chunk 22.
 
-- Buffer-overrun report detected by `BaseNormalDevice.isDiscardingDataReport([B)`:
-  6 bytes, `0xFF 0x10 xx xx xx xx` (first byte `0xFF`, second `0x10`).
-- `DISCARDING_MAX_MS = 0xEA60` (60 000 ms) discard window.
+- **Channel:** notify frames on the *same* notify characteristic the app registers `Z9/d` on
+  (`Z9/f` calls `BleManager.notify(...)` with the notify callback `Z9/d`).
+
+- **Grant frame:** exactly 2 bytes, `01 NN` → handler does `credit += NN & 0xFF` and logs
+  `addCredit:%d, credit:%d`; anything else is ignored by this path.
+
+- **Semaphore:** `Z9/f.r` = `AtomicInteger` credit, **starts at 0** at construct,
+  `set(0)` on disconnect (`Z9/a` line ~672). No code path ever seeds it → the printer must
+  send the first `01 NN` before any image byte can move.
+
+- **Chunk cost:** `Z9/f.p = 0x14` (20 B). Per iteration the sender computes
+  `packCount = ceil(remaining / 20)`, writes one pack, then `credit -= packCount`
+  (`neg-int; addAndGet`) and logs `after send credit:%d`. Credits therefore count
+  **packs of 20 B**, not bytes.
+
+- **Wait / abort:** if `credit == 0` at loop top → log `waiting credit > 0...`, spin until
+  `credit > 0` or `nanoTime - start > 0x6FC23AC00` (**30 000 ms**) → log
+  `wait credit timeout...` and set the abort flag (`Z9/f.j`). Other abort strings:
+  `session error !!!`, `writing abort !!!`, `write content end!`.
+
+- **Per-write:** `BleManager.write(...)` + `CountDownLatch.await(10 000 ms)`; a write that
+  never completes counts as an abort for that chunk.
+
+- **Session guard:** `Z9/f.q` = session counter (`addAndGet(1)` on connect). A packet loop
+  whose captured session id `!= q` logs `session error !!!` and bails.
+
+### Consequences for a standalone driver (no vendor app)
+
+1. Register the notify callback first (both CCCDs), and **wait for an `01 NN` grant** before
+   the first image chunk — with credit 0 the vendor itself would spin for 30 s and abort.
+
+2. Budget: `credits_needed = ceil(frame_bytes / 20)`; a 2300-row 1616-dot page (~486 B
+   zlib) needs ~25 credits. If the printer only grants a bounded window (e.g. 20–24),
+   the sender must stop and wait for the next `01 NN` instead of blasting 30 writes.
+
+3. `FF 10 xx xx xx xx` (6 B, overrun report) is a separate signal: nonzero payload →
+   `markDiscardingData()` for 60 s, and printer-status queries return
+   `PrinterStatusData.isDiscarding = 1`; all-zero payload resets the state.
+
+4. `01 03` (the reply seen on FF03 after `10 FF FE 01`) is **not** a credit grant — the grant
+   frame is exactly `01 NN` and our observed bytes were `01 03`… which *does* match the shape.
+   **Open point:** whether the connection's notify path is FF01, FF03, or both; the credit
+   probe must record which UUID delivered `01 NN`.
 
 ## Density / speed (seen)
 
