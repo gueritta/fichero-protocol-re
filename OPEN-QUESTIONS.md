@@ -1,0 +1,85 @@
+# OPEN QUESTIONS & TEST PLAN
+
+> Created 2026-12-22. Ordered by *value per test*, not by effort. Each item says what to
+> send, what to expect, and what it would settle. Anything marked **BLOCKER** currently
+> causes shipped drivers to fail.
+
+## P0 — BLOCKER: enable/stop pair is per device class, not per brand
+
+**Status:** rule corrected (see `PROTOCOL-6181.md` § "Enable / stop print job — PER DEVICE
+CLASS"). Code not yet updated: `ble-web/protocol.js` still hard-codes the AiYin pair.
+
+| class | enable | stop |
+|---|---|---|
+| `LuckP_D1X_`, `DP_L1S`, `DP_D1`, DingDang | `10 FF F1 03` | `10 FF F1 45` |
+| `AiYin*`, `AiYin4777`, `CRAFTS_CO_4777`, `Fichero6181` | `10 FF FE 01` | `10 FF FE 45` |
+
+Evidence: `com.lj.fichero` smali has **no** `F1 03` anywhere in 17.7k files;
+`bxb100/rs-luck-jingle` `src/protocol/compiler.rs:42,56` emits `F1 03`/`F1 45` for
+`LuckP_D1X_`; `lsongdev/luckjingle-d1-printer/printer.py` likewise. An earlier note
+calling `F1` "the DingDang pair only" was wrong — it is a *class* split, and DingDang sits
+in the same class as the `LuckP_D1X_` devices.
+
+**Test (5 steps, 1 device each, ~10 min):**
+1. `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware) — record the gb2312 strings. This is
+   the missing input for every other decision.
+2. Send the pair for the model you recorded, print a 3-row test bitmap.
+3. If no ink: send the other pair on the same device. Record which one produced ink.
+4. Record the ack bytes for each (FF01 / FF03) — `AA` is expected on the AiYin path.
+5. Only then: wire model → pair selection into `ble-web/protocol.js`.
+
+**Note:** `10 FF 40` status is not queried by any community driver. It should be read at
+least once per connection; `0xB9` is a latch cleared only by a **power cycle**, not by
+`10 FF 04`, and it presents exactly like "battery shows, paper feeds, zero ink".
+
+## P0 — BLOCKER: credit flow control (FF03) is not implemented anywhere
+
+The vendor image stream is credit-gated: 2-byte grants `01 NN` on the notify
+characteristic, `credit += NN`, chunk cost 20 B, sender keeps 1 credit in reserve, abort at
+30 000 ms. Every community driver tested here bypasses it (fixed 50 ms or 0.3 s delays) or
+uses fire-and-forget. Result: a full A4 page can stall mid-stream and no driver can tell
+why.
+
+**Test:** subscribe to **both** FF01 and FF03, log every FF03 frame with a timestamp, send
+a 2300-row page, and check whether the stall point correlates with credit running out.
+This is the single test that would let `ble-web` move from "works slowly" to "works".
+
+## P1 — raster framing on 6181 is settled; the 4777 is not
+
+For the 6181 both formats are hardware-verified (`1F 10` zlib BE, `1D 76 30 00` LE — see
+`PROTOCOL-6181.md`). The **4777 prints garbage** (session log 2026-12-22) and its class
+`CRAFTS_CO_4777` is dual-mode:
+
+- if the firmware model starts with `D1_LJ20C_` → delegates to a `PPD1` (Lujiang D1 path)
+- otherwise → `BaseNormalDevice` default path
+
+**Test order:** model string first (`10 FF 20 F0`). If `D1_LJ20C_`, the device is not a
+Crafts&Co 4777 in behaviour — use the `LuckP_D1X_`/Lujiang lane. Then: try `1F 10` zlib
+before implementing the `FC FF` envelope, which **has never been observed on the wire and
+is probably a dead path** (see the caveat in `PROTOCOL-6181.md`). Do not implement it on
+spec.
+
+## P1 — density and speed
+
+`minDensity=0`, `maxDensity=4` for the 6181; base `minSpeed=0`, `maxSpeed=8`; gray levels
+`[4, 8, 16]`. No command for these has been verified on the wire. Candidate: `1F 11 <marker>`
+adjust, `1D 47 59 gg` gray raster (both from TiMini-Print, neither found in
+`com.lj.fichero`).
+
+## P2 — unverified, low priority
+
+- `1D 0C` (position/feed) vs the verified `1B 4A 50` end-of-job feed.
+- `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper-type command.
+- reverse feed `1F 11 11 nn`; page markers `1B BB CC/BB/AA`.
+- `10 FF 40` bit6: we read it as `gate`, the D11s doc says `overheat`. Unresolved.
+- back-feed "walk" command (`printerPositionLuck`) — not found in smali.
+- FCC cross-certification lead: Xiamen Deyin shares the register contact
+  `986250419@qq.com` with Lujiang. Would confirm whether the two legal entities share
+  hardware. Registry-only, no device test.
+
+## Evidence hygiene — licence note
+
+`bxb100/rs-luck-jingle` and `lsongdev/luckjingle-d1-printer` have no visible licence;
+`spike0en/nothing_archive` is CC BY-NC. Quoting *facts about a wire format* from them is
+fine and is what this repo does; copying their code is not. Keep every reference here
+facts-only, with the file:line anchor so it can be re-checked.
