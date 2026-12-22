@@ -1,0 +1,321 @@
+# PROTOCOL — Crafts&Co / Fichero A4 `FICHERO_6181` (AiYin family)
+
+> Source of truth: **vendor `com.lj.fichero` APK, decompiled from `classes2.dex`** (jadx dropped the
+> plain classes; smali recovered via apktool). Every byte below is marked **[seen]** (read directly from
+> vendor smali) or **[inferred]** (community repo, cross-checked).
+
+## Device identity & hierarchy (seen)
+
+- App package: `com.lj.fichero`, SDK: `com.luckprinter.sdk_new` (LuckPrinter).
+- `com.luckprinter.sdk_new.device.aiyin.Fichero6181` **extends** `AiYinA4Device`
+  **extends** `normal.base.BaseA4Device` **extends** `BaseNormalDevice` **extends** `BaseDevice`.
+- The 6181 is the **AiYin** family, pairing with aliases in the same package:
+  `A40a`, `D82S`, `D83` (and `D12`/`D11s` for the small AiYin-family label printers).
+- Constructor: `setMinDensity(0)`, `setMaxDensity(4)`, `setEndLineDot(0x50 /*80*/)`.
+
+## Print geometry (seen)
+
+| Field | Value | Source |
+|---|---|---|
+| DPI | 203 (= "200 dpi" tier) or 304 (= "300 dpi" tier) | `A4DotSize` |
+| dpi multiplier | 8 (200) / 12 (300) dots/mm | `BaseDevice.getDpiMultiplier()` |
+| Width 210 mm (A4) | **1616** dots @200dpi, 2400 @300dpi | `WIDTH_210_200DPI` |
+| Width 216 mm (US letter) | **1648** dots @200dpi, 2496 @300dpi | `WIDTH_216_200DPI` |
+| Height 297 mm | **2300** dots @200dpi, 3480 @300dpi | `HEIGHT_297_200DPI` |
+| Height 279 mm (11") | 2160 @200dpi, 3240 @300dpi | `HEIGHT_279_200DPI` |
+| Height 148 mm | 1108 / 1692 | `HEIGHT_148_*` |
+| Height 355 mm | 2768 / 4152 | `HEIGHT_355_*` |
+
+> **Correction to earlier note:** the 6181 is *not* a fixed-206-byte device. It is 203/304 dpi and can
+> rasterize 210 mm (1616 dots) **or** 216 mm (1648 dots = the old "206 bytes/row" figure) paper. The
+> `supportMaxWidth = 206` figure seen in the community docs corresponds to the 216 mm raster at 200 dpi.
+
+## Byte commands (seen from smali `array-data`)
+
+`B3.c` is the BLE/transport dispatcher; `.e(cb, bytes)` = write-without-response, `.d(...)` = write-with-response.
+
+### Enable / stop print job (AiYin pair)
+
+```
+enablePrinterLuck()  ->  10 FF FE 01        (array: 0x10 0xFF 0xFE 0x01)
+stopPrintJobLuck()   ->  10 FF FE 45        (array: 0x10 0xFF 0xFE 0x45)
+stopPrintJobLuckSimple() -> 10 FF FE 45
+```
+
+### Paper type (A4)
+
+```
+setA40aPaperTypeNoCallback(n) ->  10 FF 10 03 nn
+    nn = 1  roll      (printOnce)
+    nn = 2  tag/label (printTagOnce)
+    nn = 3  fanfold   (printFolderOnce)
+    nn = 4  tattoo    (printTattooOnce)
+```
+
+### Generic paper type (base class, byte `1F 80`)
+
+```
+doSetPaperType(p1, p2) ->  1F 80 p1 p2     (array: 0x1F 0x80 xx yy)
+```
+
+### Wakeup / end-line feed (base class, `BaseNormalDevice`) — **[seen]**
+
+```
+printerWakeupLuck()      ->  00 00 00 00 00 00 00 00 00 00 00 00   (12 x 0x00)
+printLineDotsLuck(n)     ->  1B 4A nn      (nn = dot count; 6181 end-line = 0x50 = 80)
+```
+`printLineDotsLuck` is called with `getEndLineDot()` at the end of a job.
+
+### Transport frame (sendDataNew, base)
+
+```
+header  FC FF          (array: 0xFC 0xFF)
+length  u16 BE  (payload+1)
+cmd + data + xorEndByte   (checksum = XOR of previous bytes)
+```
+
+## Print sequence (seen, `AiYinA4Device` / `BaseLujiangNormalDevice`)
+
+For every job (roll/tag/fanfold/tattoo):
+
+1. `setA40aPaperTypeNoCallback(n)` → `10 FF 10 03 nn`
+2. `printerWakeupLuck()`
+3. `enablePrinterLuck()` → `10 FF FE 01`
+4. `sendBitmap(bitmap)` → rasterize + frame, streamed via `B3.c.e`
+
+   **Frame format — EMPIRICALLY `1F 10` + zlib (the 2026-12-20 hardware record).**
+   `AiYinA4Device.<init>` calls `setCompress(false)`, so the static reading of
+   `getBitmapConvert` says the uncompressed path is taken:
+
+   ```
+   1D 76 30 | gray | rowBytes LI LE | height LE | raw 1-bit data
+   ^ (1D=29 76=118 30=48)   ^ mode=0     u16 LE      u16 LE
+   Byte order settled from the smali: PrinterImageProcessor.getBitmapByteArray
+   writes rem-int (low byte) first then div-int (high byte) -> LITTLE-endian
+   for both fields (see lines ~660-700). The `1D 76 30` family is GS v 0,
+   which is little-endian by spec; a D11s hardware-verified reference confirms
+   `1D 76 30 mm xL xH yL yH`. NOTE: our fichero6181-uncompressed.xml sent the
+   header BIG-endian (00 CA 00 08) -> geometry read as rowBytes=0xCA00,
+   height=0x0800 -> garbage -> no ink. That probe was malformed.
+   (The `1F 10` + zlib path is the opposite: BIG-endian, see below.)
+   ```
+   Total = 8 + rowBytes*height bytes, no zlib, no length field. **But that reading is
+   contradicted by hardware:** the one documented success (2026-12-20) sent the
+   `1F 10 ...` zlib frame and it printed a comb stripe. Sending `1D 76 30` later
+   (2026-12-22, `fichero6181-uncompressed.xml`) produced no ink either. So the
+   `isCompress` flag does NOT decide the 6181 wire format — treat the frame format
+   question as OPEN, with `1F 10` + zlib as the only format ever seen to print.
+   ```
+   1F 10 | rowBytes u16 BE | height u16 BE | compLen u32 BE | zlib(level 6) bits
+   ```
+5. `printLineDotsLuck(getEndLineDot())` — end-of-job line feed = **80 dots** for the 6181
+6. `stopPrintJobLuck(cb)` → `10 FF FE 45` (awaits filter-match ack)
+
+## Flow control — credit protocol (seen, `Z9/f` + `Z9/d` + `Z9/a`)
+The vendor image stream is **credit-gated**, not fire-and-forget. nRF Connect bypasses this,
+which is why the 30-write full-page macro stalled after chunk 22.
+
+- **Channel:** notify frames on the *same* notify characteristic the app registers `Z9/d` on
+  (`Z9/f` calls `BleManager.notify(...)` with the notify callback `Z9/d`).
+
+- **Grant frame:** exactly 2 bytes, `01 NN` → handler does `credit += NN & 0xFF` and logs
+  `addCredit:%d, credit:%d`; anything else is ignored by this path.
+
+- **Semaphore:** `Z9/f.r` = `AtomicInteger` credit, **starts at 0** at construct,
+  `set(0)` on disconnect (`Z9/a` line ~672). No code path ever seeds it → the printer must
+  send the first `01 NN` before any image byte can move.
+
+- **Chunk cost:** `Z9/f.p = 0x14` (20 B). Each loop iteration takes `packCount = ceil(remaining/20)`
+  packs, clamps it to `credit-1` when `credit > packCount` (`if-lt; add-int/lit8 -0x1`), so the
+  sender **always keeps 1 credit in reserve**; the actual write length is
+  `min(packCount*20, remaining)`. After the write: `credit -= packCount` (`neg-int; addAndGet`)
+  and log `after send credit:%d`. Credits therefore count **packs of 20 B**, not bytes.
+
+- **Wait / abort:** if `credit == 0` at loop top → log `waiting credit > 0...`, spin until
+  `credit > 0` or `nanoTime - start > 0x6FC23AC00` (**30 000 ms**) → log
+  `wait credit timeout...` and set the abort flag (`Z9/f.j`). Other abort strings:
+  `session error !!!`, `writing abort !!!`, `write content end!`.
+
+- **Per-write:** `BleManager.write(...)` + `CountDownLatch.await(10 000 ms)`; a write that
+  never completes counts as an abort for that chunk.
+
+- **Session guard:** `Z9/f.q` = session counter (`addAndGet(1)` on connect). A packet loop
+  whose captured session id `!= q` logs `session error !!!` and bails.
+
+### Consequences for a standalone driver (no vendor app)
+
+1. Register the notify callback first (both CCCDs), and **wait for an `01 NN` grant** before
+   the first image chunk — with credit 0 the vendor itself would spin for 30 s and abort.
+
+2. Budget: `credits_needed = ceil(frame_bytes / 20)`; a 2300-row 1616-dot page (~486 B
+   zlib) needs ~25 credits. If the printer only grants a bounded window (e.g. 20–24),
+   the sender must stop and wait for the next `01 NN` instead of blasting 30 writes.
+
+3. `FF 10 xx xx xx xx` (6 B, overrun report) is a separate signal: nonzero payload →
+   `markDiscardingData()` for 60 s, and printer-status queries return
+   `PrinterStatusData.isDiscarding = 1`; all-zero payload resets the state.
+
+4. `01 03` (the reply seen on FF03 after `10 FF FE 01`) is **not** a credit grant — the grant
+   frame is exactly `01 NN` and our observed bytes were `01 03`… which *does* match the shape.
+   **Open point:** whether the connection's notify path is FF01, FF03, or both; the credit
+   probe must record which UUID delivered `01 NN`.
+
+## Density / speed (seen)
+
+- `minDensity=0`, `maxDensity=4` (6181); base default `minSpeed=0`, `maxSpeed=8`.
+- Gray levels default list `[4, 8, 16]`.
+
+## Status vs inference
+
+- `10 FF FE 01` / `10 FF FE 45` / `10 FF 10 03 nn` / `1F 80 xx yy` / `FC FF` framing:
+  **promoted from inferred → seen** (vendor smali).
+- 1616/1648/2300 dot constants: **seen** (`A4DotSize`).
+- "206 bytes/row" and "2360 rows/sheet": re-labeled — actual is 1648 dots (206 B) @ 200 dpi,
+  height 2300 rows for 297 mm (2360 was an approximation / wrong tier).
+- Back-feed "walk" command: **[inferred]** (not yet located in smali; under `printerPositionLuck`).
+
+## Hardware verification — 2026-12-20 ✅ (nRF Connect 4.29.1, phone)
+
+Device `FICHERO_6181_BLE` @ `98:52:11:00:28:E8` (advert name is `FICHERO_6181_BLE`, not `FICHERO_6181`).
+GATT: service `0xFF00` with `0xFF01` NOTIFY, `0xFF02` WRITE+WRITE_NO_RESPONSE, `0xFF03` NOTIFY.
+Also present: unrelated Microchip/ISSC serial-profile service `49535343-fe7d-4ae5-8fa9-9fafd205e455`.
+
+Job sent verbatim to `0xFF02` (each write = one dialog write, write-with-response):
+
+| # | Command | Result |
+|---|---|---|
+| 1 | `10 FF 10 03 01` (paper: roll) | accepted |
+| 2 | `00` ×12 (wakeup) | accepted |
+| 3 | `10 FF FE 01` (enable) | **printer reply `01 03` on FF03** |
+| 4 | `1F 10 00 CA 00 08 00 00 00 17 78 9C … 25 06` (33 B, one write) | **printed** — 8 rows × 202 B of `FF 00 FF 00…` came out as a comb stripe |
+| 5 | `1B 4A 50` (feed 80 dots) | paper advanced |
+| 6 | `10 FF FE 45` (stop) | **printer reply `AA` on FF01** |
+
+⇒ End-to-end **verified**: header geometry (`rowBytes` u16 BE, `height` u16 BE, `compLen` u32 BE + zlib
+level 6) decoded exactly; `0xAA` is the ack byte that `AiYinA4Device$6.isFilter()` looks for
+(`data[0] == 0xAA` or string `"OK"`).
+
+Notable deviations from the vendor path, both harmless here:
+- the 33-byte frame was sent as **one write** (vendor `SplitWriter` chunks at 20 B / MTU 23);
+- writes used **write-with-response** (the SDK uses write-without-response for the image stream, `B3.c.e`).
+
+Notes: `nRF Connect` writes default to write-with-response — for a big raster, chunk at 20 B to be safe.
+`FF03` reply `01 03` arrived after the enable command and stayed as the last value (no further FF03 traffic);
+`FF01` only carried `AA` at the stop step. Both CCCDs must be enabled to see them.
+
+## Actionable path (unchanged)
+
+- The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver
+  (e.g. `JeanneD4RK/fichero-6181-cups-docker`) on arm64/amd64 Linux rather than a phone.
+
+## Status query `10 FF 40` and the status byte (seen 2026-12-22)
+`BaseNormalDevice.printerStatusLuck(cb)` sends exactly `10 FF 40` (3 B) via `B3/c.e`
+(ReadDataCallback with `hanyin/d` pswitch 5 → `lambda$printerStatusLuck$6`) and decodes
+**reply byte[0] bitwise**:
+
+| bit | field |
+|---|---|
+| 0 | isPrinting |
+| 1 | isOpen (cover) |
+| 2 | isLackPaper |
+| 3 | isLackElec |
+| 4 | isOverheat |
+| 5 | isRecharge |
+| 6 | (gate: error if bit6 or bit4 set) |
+
+`PrinterHelper.getStatusBeforePrint` maps the status to a refuse-print code:
+3 = lackElec, 0 = lackPaper, 1 = open, 2 = overheat, **7 = isDiscarding** (takes
+priority over the rest).
+
+Also seen: a **3-byte notification `02 B9 00` on FF03** (after re-enabling FF03
+notifications). Interpreted with the same bits: `0xB9` = isPrinting=1, isLackElec=1,
+isOverheat=1, isRecharge=1 — i.e. the printer believed it was mid-job, hot and on low
+battery. Once a `10 FF 40` was sent, FF03 changed to `01 03` (the idle/ready credit
+grant seen on 2026-12-20 after enable). So the printer can return to idle.
+
+## Hardware verification — 2026-12-22 ❌ (regression: same job, no ink)
+Re-ran the **byte-exact 2026-12-20 job** (`fichero6181-single33.xml`, 17 writes, the
+33-byte `1F 10` frame as ONE write):
+paper `10 FF 10 03 01` → `00`×12 → enable `10 FF FE 01` → frame (1 write) → `1B 4A 50`
+→ stop `10 FF FE 45`.
+Result: **paper fed, no ink, no `AA` on FF01** (the vendor's `isFilter` for the bitmap
+ack accepts `0xAA` or `"OK"`). FF03 stayed at `01 03`; no `AA` ever arrived.
+Chunking is therefore **not** the cause — the identical single-write frame that printed
+on 2026-12-20 now produces nothing.
+
+Other failed probes the same day (all fed paper, no ink):
+- `fichero6181-page.xml` / `-page-slow.xml` (2300-row `1F 10` zlib, chunked)
+- `fichero6181-small.xml` (1616×8 comb, 46-byte frame, chunked)
+- `fichero6181-uncompressed.xml` (98 writes, `1D 76 30` 1624-byte frame) — ran to
+  frame 81 → feed → stop, no ink, no `AA`
+
+## Hardware verification — 2026-12-22 ✅ (power-cycle cleared the state)
+After the failed probes above the printer was **power-cycled by the user**, then the
+same job was re-sent from the nRF macro list: **ink printed** (8-row `FF 00` comb,
+first ink since 2026-12-20). Nothing about the frame, chunking or command sequence
+changed between the failed run and this one — the only difference is the restart.
+
+Conclusion: the 12-22 failures were a **latch state**, not a frame-format problem.
+Evidence chain:
+- `10 FF 40` returned status `0xB9` = isPrinting=1, isLackElec=1, isOverheat=1,
+  isRecharge=1.
+- With that status the printer feeds paper but emits no dots and sends **no `AA`**
+  ack for the bitmap; FF03 stays `01 03`.
+- `10 FF 04` (`setRecoveryLuck`) and re-enabling notifications did not clear it.
+- A power cycle clears it and the byte-identical job prints.
+
+### Durable fix (operational rule, not a code change)
+1. `10 FF 40` before every job (the SDK's `getStatusBeforePrint` does this).
+2. Treat a status byte with **bit0 (isPrinting) set while no job is running**, or
+   any of isLackElec / isOverheat set, as a **blocked device**: do not send the frame.
+   Report it and tell the user to power-cycle the printer (~5 s off).
+3. The D11s reference (`PROTOCOL` doc supplied 2026-12-22) puts **bit6 = overheated**
+   and says `0x00` = ready; our smali decode puts bit4 = overheat and gates on bit4 or
+   bit6. The two tables disagree on which bit carries overheat — treat *any* high byte
+   (bit4/bit5/bit6) as a blocker until a clean `0x00`/`0x03` is observed on hardware.
+4. `10 FF 04` is **not** a sufficient reset; it was sent and the state persisted.
+   The D11s doc calls it factory-reset/reset — unverified on the 6181.
+
+### Post-restart status byte (confirmed 2026-12-22)
+After the power cycle, `10 FF 40` → FF03 reads **`01 03`** — the 2-byte credit
+grant (`01 nn`), the same frame seen right after the 2026-12-20 clean start.
+So the healthy idle state is `01 03`, **not** a `02 xx xx` status push. The
+earlier `02 B9 00` was a status *push* with 0xB9 set; the printer returns to
+`01 03` when it has nothing to report.
+Also: enabling FF03 notifications (the CCCD on FF03) is what makes the reply
+visible; FF01 carries `00` in idle and the `AA` per-frame ack during a job.
+
+### Uncompressed `1D 76 30` (LE) frame — hardware verified 2026-12-22 ✅
+On the post-restart healthy printer, `fichero6181-uncompressed-LE.xml` ran:
+`10 FF 10 03 01` paper -> 12x `00` -> `10 FF FE 01` enable -> **1624-byte `1D 76 30`
+frame in 82 chunks of 20 B** (`1D 76 30 00 CA 00 08 00` header = rowBytes 202 LE,
+height 8 LE) -> `1B 4A 50` feed -> `10 FF FE 45` stop.
+Result: **FF01 = `AA`** (bitmap ack), FF02 last `10-FF-FE-45`, FF03
+`01-03` -- i.e. the printer accepted the frame and printed.
+
+So both frame formats are valid on the 6181:
+
+| framing | header | endianness |
+|---|---|---|
+| `1F 10` + zlib | `1F 10` rowBytes height compLen | big-endian |
+| `1D 76 30` raw | `1D 76 30 00` rowBytes height | little-endian |
+
+The earlier `fichero6181-uncompressed.xml` (BE header) was malformed -- that was
+the whole "uncompressed doesn't work" confusion. The `AA` ack only appears when
+the printer is healthy: it is a reliable accept signal.
+
+### Still open
+- Read the model/firmware strings: `10 FF 20 F0` (model) and `10 FF 20 F1` (firmware), both gb2312
+  per TiMini-Print `runtime/luck_normal.py` and the D11s doc. Never sent to the 6181. On the wire
+  this should answer with a `FICHERO_6181`-family name and settle the AiYin/D82 identity from the
+  device itself rather than from smali class names.
+- `1D 0C` (position/feed) vs our verified `1B 4A 50` end-of-job feed; `10 FF 84 nn` vs the 6181's
+  `10 FF 10 03 nn` paper-type command.
+- Commands named by TiMini-Print but **not** found in `com.lj.fichero` smali: enable/finalize pair
+  `10 FF F1 03` / `10 FF F1 45` (our smali + all hardware runs use `10 FF FE 01/45`), gray raster
+  `1D 47 59 gg`, adjust `1F 11 <marker>`, reverse feed `1F 11 11 nn`, page markers `1B BB CC/BB/AA`.
+  Grep the smali for these before treating them as real on the 6181. See
+  [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) for the full cross-check.
+- TiMini-Print's BLE profile uses a flat **50 ms** delay between 20-byte writes; ours is
+  callback-paced with 0 ms. Both work; a driver that does not await the write callback should use
+  the 50 ms default.
