@@ -83,20 +83,23 @@ For every job (roll/tag/fanfold/tattoo):
 3. `enablePrinterLuck()` → `10 FF FE 01`
 4. `sendBitmap(bitmap)` → rasterize + frame, streamed via `B3.c.e`
 
-   **Frame format — the 6181 is the UNCOMPRESSED AiYin variant.**
-   `AiYinA4Device.<init>` calls `setCompress(false)`, so `getBitmapConvert` falls
-   through to `PrinterImageProcessor.getBitmapByteArray(bitmap, 0)` and emits:
+   **Frame format — EMPIRICALLY `1F 10` + zlib (the 2026-12-20 hardware record).**
+   `AiYinA4Device.<init>` calls `setCompress(false)`, so the static reading of
+   `getBitmapConvert` says the uncompressed path is taken:
 
    ```
    1D 76 30 00 | rowBytes_hi rowBytes_lo | height_hi height_lo | raw 1-bit data
    ^          ^  (1D=29 76=118 30=48  gray=0)      u16 BE       u16 BE
    ```
-
-   Total = 8 + rowBytes*height bytes, **no zlib, no length field**. Bit `0x80` of
-   each byte is the leftmost pixel; a bit is set when `(R+G+B)/3 < 0x80` (dark).
-   The `1F 10 ... <zlib|compLen>` frame is the **Lujiang / isCompress=true** path and
-   is *not* what the 6181 accepts — sending it makes the printer accept the bytes,
-   feed paper on the `1B 4A 50`, and print nothing.
+   Total = 8 + rowBytes*height bytes, no zlib, no length field. **But that reading is
+   contradicted by hardware:** the one documented success (2026-12-20) sent the
+   `1F 10 ...` zlib frame and it printed a comb stripe. Sending `1D 76 30` later
+   (2026-12-22, `fichero6181-uncompressed.xml`) produced no ink either. So the
+   `isCompress` flag does NOT decide the 6181 wire format — treat the frame format
+   question as OPEN, with `1F 10` + zlib as the only format ever seen to print.
+   ```
+   1F 10 | rowBytes u16 BE | height u16 BE | compLen u32 BE | zlib(level 6) bits
+   ```
 5. `printLineDotsLuck(getEndLineDot())` — end-of-job line feed = **80 dots** for the 6181
 6. `stopPrintJobLuck(cb)` → `10 FF FE 45` (awaits filter-match ack)
 
@@ -196,3 +199,51 @@ Notes: `nRF Connect` writes default to write-with-response — for a big raster,
 
 - The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver
   (e.g. `JeanneD4RK/fichero-6181-cups-docker`) on arm64/amd64 Linux rather than a phone.
+
+## Status query `10 FF 40` and the status byte (seen 2026-12-22)
+`BaseNormalDevice.printerStatusLuck(cb)` sends exactly `10 FF 40` (3 B) via `B3/c.e`
+(ReadDataCallback with `hanyin/d` pswitch 5 → `lambda$printerStatusLuck$6`) and decodes
+**reply byte[0] bitwise**:
+
+| bit | field |
+|---|---|
+| 0 | isPrinting |
+| 1 | isOpen (cover) |
+| 2 | isLackPaper |
+| 3 | isLackElec |
+| 4 | isOverheat |
+| 5 | isRecharge |
+| 6 | (gate: error if bit6 or bit4 set) |
+
+`PrinterHelper.getStatusBeforePrint` maps the status to a refuse-print code:
+3 = lackElec, 0 = lackPaper, 1 = open, 2 = overheat, **7 = isDiscarding** (takes
+priority over the rest).
+
+Also seen: a **3-byte notification `02 B9 00` on FF03** (after re-enabling FF03
+notifications). Interpreted with the same bits: `0xB9` = isPrinting=1, isLackElec=1,
+isOverheat=1, isRecharge=1 — i.e. the printer believed it was mid-job, hot and on low
+battery. Once a `10 FF 40` was sent, FF03 changed to `01 03` (the idle/ready credit
+grant seen on 2026-12-20 after enable). So the printer can return to idle.
+
+## Hardware verification — 2026-12-22 ❌ (regression: same job, no ink)
+Re-ran the **byte-exact 2026-12-20 job** (`fichero6181-single33.xml`, 17 writes, the
+33-byte `1F 10` frame as ONE write):
+paper `10 FF 10 03 01` → `00`×12 → enable `10 FF FE 01` → frame (1 write) → `1B 4A 50`
+→ stop `10 FF FE 45`.
+Result: **paper fed, no ink, no `AA` on FF01** (the vendor's `isFilter` for the bitmap
+ack accepts `0xAA` or `"OK"`). FF03 stayed at `01 03`; no `AA` ever arrived.
+Chunking is therefore **not** the cause — the identical single-write frame that printed
+on 2026-12-20 now produces nothing.
+
+Other failed probes the same day (all fed paper, no ink):
+- `fichero6181-page.xml` / `-page-slow.xml` (2300-row `1F 10` zlib, chunked)
+- `fichero6181-small.xml` (1616×8 comb, 46-byte frame, chunked)
+- `fichero6181-uncompressed.xml` (98 writes, `1D 76 30` 1624-byte frame) — ran to
+  frame 81 → feed → stop, no ink, no `AA`
+
+Lead: the one-time `0xB9` status (isPrinting/isOverheat/isLackElec set) is the only
+state difference found vs. 2026-12-20. Suspects: printer not in a job state when the
+frame is written, or a stale/blocked state (overheat/lackElec) the firmware will not
+clear. **Open: does the printer accept a bitmap only after `10 FF 40` reports a clean
+status, i.e. should a `10 FF 40` precede the frame?** Not yet tested — the next
+hardware probe.
