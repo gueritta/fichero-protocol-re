@@ -77,6 +77,59 @@
 </section>
 
 <section>
+  <h2>Commands</h2>
+  <div class="row">
+    <button id="bAllInfo">All info</button>
+    <button id="bBoot">Boot</button>
+    <button id="bBattery">Battery</button>
+    <button id="bTimeFormat">Time format</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetDensity">Get density</button>
+    <button id="bSetDensity">Set density</button>
+    <input type="number" id="inDensity" min="0" max="15" value="12" title="10 FF 10 00 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetShutdown">Get shutdown</button>
+    <button id="bSetShutdown">Set shutdown</button>
+    <input type="number" id="inShutdown" min="0" max="65535" value="0" title="minutes, 0 = off — 10 FF 12 HH LL (big-endian)">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetSpeed">Get speed</button>
+    <button id="bSetSpeed">Set speed</button>
+    <input type="number" id="inSpeed" min="0" max="255" value="3" title="10 FF C0 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bSetWidth">Set width</button>
+    <input type="number" id="inWidth" min="8" max="2048" value="384" title="10 FF 15 lo hi (little-endian)">
+    <button id="bSetMode">Set mode</button>
+    <input type="number" id="inMode" min="0" max="255" value="0" title="10 FF 30 27 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bSetHeating">Set heating</button>
+    <input type="number" id="inHeating" min="0" max="255" value="10" title="1F 70 01 nn">
+    <button id="bAutoAdjust">Auto adjust</button>
+    <input type="number" id="inAdjust" min="0" max="255" value="80" title="1F 11 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bMarkFirst">Mark first</button>
+    <button id="bMarkNotLast">Mark not-last</button>
+    <button id="bMarkLast">Mark last</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bPosition">Position 1D0C</button>
+    <button id="bPlatform">Platform ID</button>
+    <button id="bRecovery">Recovery</button>
+  </div>
+  <label>Raw hex</label>
+  <div class="row">
+    <input type="text" id="hex" placeholder="10 FF 20 EF">
+    <button id="bHex">Send</button>
+  </div>
+  <div class="hint">Getters wait for the FF01 notification. Batch markers (1B BB) only make sense inside a job. Recovery (10 FF 04) is not a factory reset — see PROTOCOL-6181.md.</div>
+</section>
+
+<section>
   <h2>Log</h2>
   <pre id="log"></pre>
 </section>
@@ -88,24 +141,77 @@
 // Source of truth: PROTOCOL-6181.md / PROTOCOL-4777.md (smali-derived).
 // Every byte here is [seen] in the vendor app or verified on hardware.
 
+// All bytes below are [seen] in the vendor smali (BaseNormalDevice unless noted) and/or
+// hardware-verified on the 6181. Sources: PROTOCOL-6181.md, COMMUNITY-0xMH-D11S-AUDIT.md,
+// COMMUNITY-CHIARA-DP-L1S-AUDIT.md.
 const CMD = {
-  enable:   [0x10, 0xFF, 0xFE, 0x01],  // enablePrinterLuck — 6181 + 4777
+  enable:   [0x10, 0xFF, 0xFE, 0x01],  // enablePrinterLuck — AiYin class (6181 + 4777)
   stop:     [0x10, 0xFF, 0xFE, 0x45],  // stopPrintJobLuck
   status:   [0x10, 0xFF, 0x40],        // printerStatusLuck — reply bitfield
-  density:  (n) => [0x10, 0xFF, 0x10, 0x00, n],
-  paper:    (p1, p2) => [0x1F, 0x80, p1, p2],
-  feed:     (dots = 0x50) => [0x1B, 0x4A, dots],
-  wakeup:   new Array(12).fill(0),
-  model:    [0x10, 0xFF, 0x20, 0xF0],  // gb2312 model string
-  firmware: [0x10, 0xFF, 0x20, 0xF1],  // gb2312 firmware string
-  battery:  [0x10, 0xFF, 0x50, 0xF1],
-  serial:   [0x10, 0xFF, 0x20, 0xF2],  // gb2312 serial string (printerSNLuck)
+  wakeup:   new Array(12).fill(0),     // printerWakeupLuck
+
+  // --- info (gb2312 string replies) ---
+  model:    [0x10, 0xFF, 0x20, 0xF0],  // printerModelLuck
+  firmware: [0x10, 0xFF, 0x20, 0xF1],  // printerVersionLuck
+  serial:   [0x10, 0xFF, 0x20, 0xF2],  // printerSNLuck
+  boot:     [0x10, 0xFF, 0x20, 0xEF],  // getDeviceBoot
+  infoAll:  [0x10, 0xFF, 0x70],        // pipe-delimited all-info (parser accepts 2/3/4/6/11 fields)
+  battery:  [0x10, 0xFF, 0x50, 0xF1],  // getBatteryLuck — reply [status, percent]
+
+  // --- density ---
+  getDensity: [0x10, 0xFF, 0x11],
+  setDensity: (n) => [0x10, 0xFF, 0x10, 0x00, n],
+  density:    (n) => [0x10, 0xFF, 0x10, 0x00, n],  // legacy alias for setDensity
+
+  // --- auto shutdown timer (minutes, 0 = off) ---
+  getShutdown: [0x10, 0xFF, 0x13],
+  setShutdown: (mins) => [0x10, 0xFF, 0x12, (mins >> 8) & 0xff, mins & 0xff], // setShutTimeLuck — BIG-endian
+
+  // --- speed ---
+  getSpeed: [0x10, 0xFF, 0x20, 0xA0],
+  setSpeed: (n) => [0x10, 0xFF, 0xC0, n],
+
+  getTimeFormat: [0x10, 0xFF, 0xB0],
+
+  // setRecoveryLuck — deliberately labelled "recovery", NOT factory reset:
+  // on the 6181 it does not clear the 0xB9 latch and only a power cycle restored printing.
+  recovery: [0x10, 0xFF, 0x04],
+
+  setWidth: (n) => [0x10, 0xFF, 0x15, n & 0xff, (n >> 8) & 0xff], // printerSetWidth — LITTLE-endian (lo,hi)
+  setMode:   (n) => [0x10, 0xFF, 0x30, 0x27, n],                  // setPrinterMode
+  setHeating: (n) => [0x1F, 0x70, 0x01, n],                       // setHeatingLevel
+  autoAdjust: (n = 0x50) => [0x1F, 0x11, n],                      // adjustPositionAuto
+
+  // Bare platform-ID command (FC FF is a real command prefix; the sendDataNew FC FF
+  // *envelope* remains unobserved).
+  platform: [0xFC, 0xFF, 0x00, 0x02, 0x45, 0x02, 0x00, 0x46],     // setPlatform
+
+  // --- batch job markers (setMarkPrintFirst/NotLast/Last) ---
+  markFirst:   [0x1B, 0xBB, 0xCC],
+  markNotLast: [0x1B, 0xBB, 0xBB],
+  markLast:    [0x1B, 0xBB, 0xAA],
+
+  // --- positioning / feed ---
+  position: [0x1D, 0x0C],               // printerPositionLuck (head back to start)
+  feed:     (dots = 0x50) => [0x1B, 0x4A, dots], // printLineDotsLuck
+  paper:    (p1, p2) => [0x1F, 0x80, p1, p2],    // base-class set paper type
+  // AiYinNormalDevice label paper: 10 FF 84 nn ; AiYinA4Device A4 paper: 10 FF 10 03 nn
+  paperA4:  (n = 1) => [0x10, 0xFF, 0x10, 0x03, n],
+
+  // --- Lujiang-class enable/stop pair (DP-L1S / LuckP_D1X_ / DP_D1 / DingDang) ---
+  // enablePrinterLuck builds 10 FF F1 <enablePrinterMode>, mode = 3 for Lujiang.
+  lujiangEnable: [0x10, 0xFF, 0xF1, 0x03],
+  lujiangStop:   [0x10, 0xFF, 0xF1, 0x45],
 };
 
 // 6181: 1616 dots (203 dpi) ; 4777: 384 dots (200 dpi)
+// enable/stop are per-class: AiYin* uses 10 FF FE 01 / FE 45, Lujiang (DP-L1S etc.) uses
+// 10 FF F1 03 / F1 45. The job path must never mix the two pairs.
 const DEVICES = {
-  fichero6181: { label: 'FICHERO_6181 (A4, 1616 dots)', width: 1616, rowBytes: 202, dpi: 203, namePrefix: 'FICHERO_6181' },
-  crafts4777:  { label: 'CRAFTS&CO|4777 (384 dots)', width: 384, rowBytes: 48, dpi: 200, namePrefix: 'CRAFTS&CO' },
+  fichero6181: { label: 'FICHERO_6181 (A4, 1616 dots)', width: 1616, rowBytes: 202, dpi: 203, namePrefix: 'FICHERO_6181',
+                 enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
+  crafts4777:  { label: 'CRAFTS&CO|4777 (384 dots)', width: 384, rowBytes: 48, dpi: 200, namePrefix: 'CRAFTS&CO',
+                 enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
 };
 
 // 1bpp, MSB-first, 1 = black
@@ -164,6 +270,26 @@ function decodeStatus(b) {
     isOverheat: !!(b & 0x10) || !!(b & 0x40), // smali: bit1 of the upper field and bit6
     isRecharge: !!(b & 0x20),
   };
+}
+
+// Decode of a FF nn error reply (AiYinUploadErrorCode.getUploadErrorCode):
+// len==2 && byte0==0xFF, then byte1 bit -> SDK code: 0x01->2, 0x02->1, 0x04->0, 0x08->3.
+// Returns null if the reply is not an error reply; -1 = unknown bit pattern.
+function decodeError(bytes) {
+  if (!bytes || bytes.length !== 2 || bytes[0] !== 0xFF) return null;
+  const b = bytes[1];
+  if (b & 0x01) return 2;
+  if (b & 0x02) return 1;
+  if (b & 0x04) return 0;
+  if (b & 0x08) return 3;
+  return -1;
+}
+
+// 10 FF 50 F1 reply: [status, percent]. The SDK callback uses byte[1] as the percent
+// (lambda$getBatteryLuck$7) — Java sign-extension requires & 0xff. byte[0] is read but unused.
+function decodeBattery(bytes) {
+  if (!bytes || bytes.length < 2) return null;
+  return { status: bytes[0], percent: bytes[1] & 0xff };
 }
 
 // Image -> 1bpp rows. Returns {rowBytes, height, rows}.
@@ -297,7 +423,7 @@ $('disconnect').onclick = () => {
 
 $('probe').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
-  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['serial', CMD.serial], ['battery', CMD.battery]]) {
+  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['serial', CMD.serial], ['boot', CMD.boot], ['battery', CMD.battery]]) {
     notifyQueue.length = 0;
     await writeChunks(new Uint8Array(cmd));
     const v = await waitNotify(b => b.length > 1 && !(b.length === 3 && b[0] === 0x02), 2000);
@@ -342,16 +468,19 @@ async function status() {
   await writeChunks(new Uint8Array(CMD.status));
   const v = await waitNotify(b => b.length >= 1 && b.length <= 4, 2500);
   if (!v) { log('No status reply (may be idle/blocked)'); return; }
-  log('status raw=' + [...v].map(b => b.toString(16).padStart(2,'0')).join(' '));
+  log('status raw=' + hex(v));
+  const err = decodeError(v); // FF nn replies are error codes, not status
+  if (err !== null) { log('error reply, SDK code = ' + err); return; }
   const st = decodeStatus(v[0]);  // smali: bitfield is byte[0]
   log('status byte 0x' + v[0].toString(16).toUpperCase().padStart(2, '0') + ' ' + JSON.stringify(st));
 }
 
 async function runJob(rows, height, rowBytes, framing) {
   if (!writeChar) { log('Not connected'); return; }
+  const prof = DEVICES[profileKey];
   log(`job ${rowBytes}B x ${height} rows, framing=${framing}`);
   notifyQueue.length = 0;
-  await writeChunks(new Uint8Array(CMD.enable));
+  await writeChunks(new Uint8Array(prof.enable));
   await sleep(120);
   await writeChunks(new Uint8Array(CMD.wakeup));
   await sleep(80);
@@ -366,7 +495,7 @@ async function runJob(rows, height, rowBytes, framing) {
   if (ack) log('ACK: AA'); else log('No AA ack within 15 s');
   await writeChunks(new Uint8Array(CMD.feed()));
   await sleep(100);
-  await writeChunks(new Uint8Array(CMD.stop));
+  await writeChunks(new Uint8Array(prof.stop));
   log('job sent');
 }
 
@@ -410,17 +539,72 @@ $('print').onclick = async () => {
 $('feed').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
   try {
-    await writeChunks(new Uint8Array(CMD.enable));   // 10 FF FE 01
+    const prof = DEVICES[profileKey];
+    await writeChunks(new Uint8Array(prof.enable)); // per-class enable pair
     await sleep(120);
-    await writeChunks(new Uint8Array([0x1D, 0x0C])); // printerPositionLuck
+    await writeChunks(new Uint8Array(CMD.position)); // 1D 0C printerPositionLuck
     await sleep(60);
     await writeChunks(new Uint8Array(CMD.feed()));   // 1B 4A 50 (80 dots)
     await sleep(60);
-    await writeChunks(new Uint8Array(CMD.stop));     // 10 FF FE 45
+    await writeChunks(new Uint8Array(prof.stop));    // per-class stop pair
     log('feed sequence sent');
   } catch (e) { log('feed error: ' + e.message); }
 };
 $('status').onclick = status;
+
+// --- Commands section ---
+function hex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' '); }
+const gb = new TextDecoder('gb2312');
+
+async function sendShow(label, bytes, opts = {}) {
+  if (!writeChar) { log('Not connected'); return null; }
+  notifyQueue.length = 0;
+  await writeChunks(new Uint8Array(bytes));
+  log(`${label}: sent ${hex(bytes)}`);
+  if (opts.noReply) return null;
+  const v = await waitNotify(b => b.length >= 1 && !(b.length === 3 && b[0] === 0x02), opts.timeout || 2500);
+  if (!v) { log(`${label}: no reply`); return null; }
+  log(`${label}: raw=${hex(v)}`);
+  const err = decodeError(v);
+  if (err !== null) { log(`${label}: error reply, SDK code = ${err}`); return v; }
+  if (opts.text) log(`${label}: text=${JSON.stringify(gb.decode(v).replace(/\0/g, '').trim())}`);
+  return v;
+}
+const num = (id) => parseInt($(id).value, 10);
+
+$('bAllInfo').onclick = () => sendShow('all-info', CMD.infoAll, { text: true });
+$('bBoot').onclick = () => sendShow('boot', CMD.boot, { text: true });
+$('bTimeFormat').onclick = () => sendShow('time-format', CMD.getTimeFormat, { text: true });
+$('bBattery').onclick = async () => {
+  const v = await sendShow('battery', CMD.battery);
+  const b = v && decodeBattery(v);
+  if (b) log(`battery: ${b.percent}% (status byte 0x${b.status.toString(16).padStart(2, '0')})`);
+};
+$('bGetDensity').onclick = async () => { const v = await sendShow('get-density', CMD.getDensity); if (v && v.length === 1) log('density = ' + v[0]); };
+$('bGetShutdown').onclick = async () => { const v = await sendShow('get-shutdown', CMD.getShutdown); if (v && v.length >= 2) log('shutdown = ' + ((v[0] << 8) | v[1]) + ' min (BE16 guess)'); };
+$('bGetSpeed').onclick = async () => { const v = await sendShow('get-speed', CMD.getSpeed); if (v && v.length === 1) log('speed = ' + v[0]); };
+$('bSetDensity').onclick = () => sendShow('set-density', CMD.setDensity(num('inDensity')));
+$('bSetShutdown').onclick = () => sendShow('set-shutdown', CMD.setShutdown(num('inShutdown')));
+$('bSetSpeed').onclick = () => sendShow('set-speed', CMD.setSpeed(num('inSpeed')));
+$('bSetWidth').onclick = () => sendShow('set-width', CMD.setWidth(num('inWidth')));
+$('bSetMode').onclick = () => sendShow('set-mode', CMD.setMode(num('inMode')));
+$('bSetHeating').onclick = () => sendShow('set-heating', CMD.setHeating(num('inHeating')));
+$('bAutoAdjust').onclick = () => sendShow('auto-adjust', CMD.autoAdjust(num('inAdjust')));
+$('bMarkFirst').onclick = () => sendShow('mark-first', CMD.markFirst, { noReply: true });
+$('bMarkNotLast').onclick = () => sendShow('mark-not-last', CMD.markNotLast, { noReply: true });
+$('bMarkLast').onclick = () => sendShow('mark-last', CMD.markLast, { noReply: true });
+$('bPosition').onclick = () => sendShow('position', CMD.position, { noReply: true });
+$('bPlatform').onclick = () => sendShow('platform', CMD.platform, { noReply: true });
+$('bRecovery').onclick = () => {
+  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this did NOT clear the 0xB9 latch; a power cycle was needed afterwards. Continue?')) return;
+  sendShow('recovery', CMD.recovery, { noReply: true });
+};
+$('bHex').onclick = async () => {
+  const bytes = $('hex').value.trim().replace(/0x/gi, '')
+    .split(/[\s,]+/).filter(Boolean).map(s => parseInt(s, 16));
+  if (!bytes.length || bytes.some(isNaN)) { log('bad hex'); return; }
+  await sendShow('raw', bytes, { text: true });
+};
 </script>
 </body>
 </html>

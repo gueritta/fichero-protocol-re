@@ -25,9 +25,18 @@ it straight from a Chromium-based browser served over LAN HTTPS.
   wait, `1B 4A 50`, `10 FF FE 45`
 - **Framing** → `1D 76 30` raw (little-endian) or `1F 10` zlib (big-endian) — both
   hardware-verified on the 6181
-- **Model / FW** → `10 FF 20 F0` / `10 FF 20 F1` / `10 FF 50 F1` (gb2312 replies)
+- **Model / FW** → `10 FF 20 F0` / `10 FF 20 F1` / `10 FF 20 F2` / `10 FF 20 EF` / `10 FF 50 F1`
+  (gb2312 replies)
 - **Status** → `10 FF 40`, decodes the reply bitfield (`isPrinting/isOpen/isLackPaper/isLackElec/
-  isOverheat/isRecharge`)
+  isOverheat/isRecharge`); `FF nn` replies are decoded as error codes
+  (`AiYinUploadErrorCode`: 0x01→2, 0x02→1, 0x04→0, 0x08→3)
+- **Commands** → all-info (`10 FF 70`), battery (`10 FF 50 F1` → percent), time format (`10 FF B0`),
+  density get/set (`10 FF 11` / `10 FF 10 00 nn`), shutdown timer get/set (`10 FF 13` /
+  `10 FF 12 HH LL` big-endian, minutes), speed get/set (`10 FF 20 A0` / `10 FF C0 nn`),
+  print width (`10 FF 15 lo hi` little-endian), printer mode (`10 FF 30 27 nn`),
+  heating level (`1F 70 01 nn`), label auto-adjust (`1F 11 nn`), recovery (`10 FF 04`),
+  platform ID (`FC FF 00 02 45 02 00 46`), batch markers (`1B BB CC/BB/AA`),
+  position (`1D 0C`), plus a raw-hex sender for everything else
 - **Feed 80** → `1B 4A 50`, **Disconnect**
 
 ## Transport rules (from PROTOCOL-TRANSPORT.md)

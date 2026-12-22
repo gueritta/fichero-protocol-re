@@ -2,24 +2,77 @@
 // Source of truth: PROTOCOL-6181.md / PROTOCOL-4777.md (smali-derived).
 // Every byte here is [seen] in the vendor app or verified on hardware.
 
+// All bytes below are [seen] in the vendor smali (BaseNormalDevice unless noted) and/or
+// hardware-verified on the 6181. Sources: PROTOCOL-6181.md, COMMUNITY-0xMH-D11S-AUDIT.md,
+// COMMUNITY-CHIARA-DP-L1S-AUDIT.md.
 export const CMD = {
-  enable:   [0x10, 0xFF, 0xFE, 0x01],  // enablePrinterLuck — 6181 + 4777
+  enable:   [0x10, 0xFF, 0xFE, 0x01],  // enablePrinterLuck — AiYin class (6181 + 4777)
   stop:     [0x10, 0xFF, 0xFE, 0x45],  // stopPrintJobLuck
   status:   [0x10, 0xFF, 0x40],        // printerStatusLuck — reply bitfield
-  density:  (n) => [0x10, 0xFF, 0x10, 0x00, n],
-  paper:    (p1, p2) => [0x1F, 0x80, p1, p2],
-  feed:     (dots = 0x50) => [0x1B, 0x4A, dots],
-  wakeup:   new Array(12).fill(0),
-  model:    [0x10, 0xFF, 0x20, 0xF0],  // gb2312 model string
-  firmware: [0x10, 0xFF, 0x20, 0xF1],  // gb2312 firmware string
-  battery:  [0x10, 0xFF, 0x50, 0xF1],
-  serial:   [0x10, 0xFF, 0x20, 0xF2],  // gb2312 serial string (printerSNLuck)
+  wakeup:   new Array(12).fill(0),     // printerWakeupLuck
+
+  // --- info (gb2312 string replies) ---
+  model:    [0x10, 0xFF, 0x20, 0xF0],  // printerModelLuck
+  firmware: [0x10, 0xFF, 0x20, 0xF1],  // printerVersionLuck
+  serial:   [0x10, 0xFF, 0x20, 0xF2],  // printerSNLuck
+  boot:     [0x10, 0xFF, 0x20, 0xEF],  // getDeviceBoot
+  infoAll:  [0x10, 0xFF, 0x70],        // pipe-delimited all-info (parser accepts 2/3/4/6/11 fields)
+  battery:  [0x10, 0xFF, 0x50, 0xF1],  // getBatteryLuck — reply [status, percent]
+
+  // --- density ---
+  getDensity: [0x10, 0xFF, 0x11],
+  setDensity: (n) => [0x10, 0xFF, 0x10, 0x00, n],
+  density:    (n) => [0x10, 0xFF, 0x10, 0x00, n],  // legacy alias for setDensity
+
+  // --- auto shutdown timer (minutes, 0 = off) ---
+  getShutdown: [0x10, 0xFF, 0x13],
+  setShutdown: (mins) => [0x10, 0xFF, 0x12, (mins >> 8) & 0xff, mins & 0xff], // setShutTimeLuck — BIG-endian
+
+  // --- speed ---
+  getSpeed: [0x10, 0xFF, 0x20, 0xA0],
+  setSpeed: (n) => [0x10, 0xFF, 0xC0, n],
+
+  getTimeFormat: [0x10, 0xFF, 0xB0],
+
+  // setRecoveryLuck — deliberately labelled "recovery", NOT factory reset:
+  // on the 6181 it does not clear the 0xB9 latch and only a power cycle restored printing.
+  recovery: [0x10, 0xFF, 0x04],
+
+  setWidth: (n) => [0x10, 0xFF, 0x15, n & 0xff, (n >> 8) & 0xff], // printerSetWidth — LITTLE-endian (lo,hi)
+  setMode:   (n) => [0x10, 0xFF, 0x30, 0x27, n],                  // setPrinterMode
+  setHeating: (n) => [0x1F, 0x70, 0x01, n],                       // setHeatingLevel
+  autoAdjust: (n = 0x50) => [0x1F, 0x11, n],                      // adjustPositionAuto
+
+  // Bare platform-ID command (FC FF is a real command prefix; the sendDataNew FC FF
+  // *envelope* remains unobserved).
+  platform: [0xFC, 0xFF, 0x00, 0x02, 0x45, 0x02, 0x00, 0x46],     // setPlatform
+
+  // --- batch job markers (setMarkPrintFirst/NotLast/Last) ---
+  markFirst:   [0x1B, 0xBB, 0xCC],
+  markNotLast: [0x1B, 0xBB, 0xBB],
+  markLast:    [0x1B, 0xBB, 0xAA],
+
+  // --- positioning / feed ---
+  position: [0x1D, 0x0C],               // printerPositionLuck (head back to start)
+  feed:     (dots = 0x50) => [0x1B, 0x4A, dots], // printLineDotsLuck
+  paper:    (p1, p2) => [0x1F, 0x80, p1, p2],    // base-class set paper type
+  // AiYinNormalDevice label paper: 10 FF 84 nn ; AiYinA4Device A4 paper: 10 FF 10 03 nn
+  paperA4:  (n = 1) => [0x10, 0xFF, 0x10, 0x03, n],
+
+  // --- Lujiang-class enable/stop pair (DP-L1S / LuckP_D1X_ / DP_D1 / DingDang) ---
+  // enablePrinterLuck builds 10 FF F1 <enablePrinterMode>, mode = 3 for Lujiang.
+  lujiangEnable: [0x10, 0xFF, 0xF1, 0x03],
+  lujiangStop:   [0x10, 0xFF, 0xF1, 0x45],
 };
 
 // 6181: 1616 dots (203 dpi) ; 4777: 384 dots (200 dpi)
+// enable/stop are per-class: AiYin* uses 10 FF FE 01 / FE 45, Lujiang (DP-L1S etc.) uses
+// 10 FF F1 03 / F1 45. The job path must never mix the two pairs.
 export const DEVICES = {
-  fichero6181: { label: 'FICHERO_6181 (A4, 1616 dots)', width: 1616, rowBytes: 202, dpi: 203, namePrefix: 'FICHERO_6181' },
-  crafts4777:  { label: 'CRAFTS&CO|4777 (384 dots)', width: 384, rowBytes: 48, dpi: 200, namePrefix: 'CRAFTS&CO' },
+  fichero6181: { label: 'FICHERO_6181 (A4, 1616 dots)', width: 1616, rowBytes: 202, dpi: 203, namePrefix: 'FICHERO_6181',
+                 enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
+  crafts4777:  { label: 'CRAFTS&CO|4777 (384 dots)', width: 384, rowBytes: 48, dpi: 200, namePrefix: 'CRAFTS&CO',
+                 enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
 };
 
 // 1bpp, MSB-first, 1 = black
@@ -78,6 +131,26 @@ export function decodeStatus(b) {
     isOverheat: !!(b & 0x10) || !!(b & 0x40), // smali: bit1 of the upper field and bit6
     isRecharge: !!(b & 0x20),
   };
+}
+
+// Decode of a FF nn error reply (AiYinUploadErrorCode.getUploadErrorCode):
+// len==2 && byte0==0xFF, then byte1 bit -> SDK code: 0x01->2, 0x02->1, 0x04->0, 0x08->3.
+// Returns null if the reply is not an error reply; -1 = unknown bit pattern.
+export function decodeError(bytes) {
+  if (!bytes || bytes.length !== 2 || bytes[0] !== 0xFF) return null;
+  const b = bytes[1];
+  if (b & 0x01) return 2;
+  if (b & 0x02) return 1;
+  if (b & 0x04) return 0;
+  if (b & 0x08) return 3;
+  return -1;
+}
+
+// 10 FF 50 F1 reply: [status, percent]. The SDK callback uses byte[1] as the percent
+// (lambda$getBatteryLuck$7) — Java sign-extension requires & 0xff. byte[0] is read but unused.
+export function decodeBattery(bytes) {
+  if (!bytes || bytes.length < 2) return null;
+  return { status: bytes[0], percent: bytes[1] & 0xff };
 }
 
 // Image -> 1bpp rows. Returns {rowBytes, height, rows}.

@@ -77,13 +77,66 @@
 </section>
 
 <section>
+  <h2>Commands</h2>
+  <div class="row">
+    <button id="bAllInfo">All info</button>
+    <button id="bBoot">Boot</button>
+    <button id="bBattery">Battery</button>
+    <button id="bTimeFormat">Time format</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetDensity">Get density</button>
+    <button id="bSetDensity">Set density</button>
+    <input type="number" id="inDensity" min="0" max="15" value="12" title="10 FF 10 00 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetShutdown">Get shutdown</button>
+    <button id="bSetShutdown">Set shutdown</button>
+    <input type="number" id="inShutdown" min="0" max="65535" value="0" title="minutes, 0 = off — 10 FF 12 HH LL (big-endian)">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bGetSpeed">Get speed</button>
+    <button id="bSetSpeed">Set speed</button>
+    <input type="number" id="inSpeed" min="0" max="255" value="3" title="10 FF C0 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bSetWidth">Set width</button>
+    <input type="number" id="inWidth" min="8" max="2048" value="384" title="10 FF 15 lo hi (little-endian)">
+    <button id="bSetMode">Set mode</button>
+    <input type="number" id="inMode" min="0" max="255" value="0" title="10 FF 30 27 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bSetHeating">Set heating</button>
+    <input type="number" id="inHeating" min="0" max="255" value="10" title="1F 70 01 nn">
+    <button id="bAutoAdjust">Auto adjust</button>
+    <input type="number" id="inAdjust" min="0" max="255" value="80" title="1F 11 nn">
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bMarkFirst">Mark first</button>
+    <button id="bMarkNotLast">Mark not-last</button>
+    <button id="bMarkLast">Mark last</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bPosition">Position 1D0C</button>
+    <button id="bPlatform">Platform ID</button>
+    <button id="bRecovery">Recovery</button>
+  </div>
+  <label>Raw hex</label>
+  <div class="row">
+    <input type="text" id="hex" placeholder="10 FF 20 EF">
+    <button id="bHex">Send</button>
+  </div>
+  <div class="hint">Getters wait for the FF01 notification. Batch markers (1B BB) only make sense inside a job. Recovery (10 FF 04) is not a factory reset — see PROTOCOL-6181.md.</div>
+</section>
+
+<section>
   <h2>Log</h2>
   <pre id="log"></pre>
 </section>
 </main>
 <div id="cube"></div>
 <script type="module">
-import { CMD, DEVICES, imageToRaster, rawFrame, zlibFrame, decodeStatus } from './protocol.js';
+import { CMD, DEVICES, imageToRaster, rawFrame, zlibFrame, decodeStatus, decodeError, decodeBattery } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const logEl = $('log');
@@ -176,7 +229,7 @@ $('disconnect').onclick = () => {
 
 $('probe').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
-  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['serial', CMD.serial], ['battery', CMD.battery]]) {
+  for (const [label, cmd] of [['model', CMD.model], ['firmware', CMD.firmware], ['serial', CMD.serial], ['boot', CMD.boot], ['battery', CMD.battery]]) {
     notifyQueue.length = 0;
     await writeChunks(new Uint8Array(cmd));
     const v = await waitNotify(b => b.length > 1 && !(b.length === 3 && b[0] === 0x02), 2000);
@@ -221,16 +274,19 @@ async function status() {
   await writeChunks(new Uint8Array(CMD.status));
   const v = await waitNotify(b => b.length >= 1 && b.length <= 4, 2500);
   if (!v) { log('No status reply (may be idle/blocked)'); return; }
-  log('status raw=' + [...v].map(b => b.toString(16).padStart(2,'0')).join(' '));
+  log('status raw=' + hex(v));
+  const err = decodeError(v); // FF nn replies are error codes, not status
+  if (err !== null) { log('error reply, SDK code = ' + err); return; }
   const st = decodeStatus(v[0]);  // smali: bitfield is byte[0]
   log('status byte 0x' + v[0].toString(16).toUpperCase().padStart(2, '0') + ' ' + JSON.stringify(st));
 }
 
 async function runJob(rows, height, rowBytes, framing) {
   if (!writeChar) { log('Not connected'); return; }
+  const prof = DEVICES[profileKey];
   log(`job ${rowBytes}B x ${height} rows, framing=${framing}`);
   notifyQueue.length = 0;
-  await writeChunks(new Uint8Array(CMD.enable));
+  await writeChunks(new Uint8Array(prof.enable));
   await sleep(120);
   await writeChunks(new Uint8Array(CMD.wakeup));
   await sleep(80);
@@ -245,7 +301,7 @@ async function runJob(rows, height, rowBytes, framing) {
   if (ack) log('ACK: AA'); else log('No AA ack within 15 s');
   await writeChunks(new Uint8Array(CMD.feed()));
   await sleep(100);
-  await writeChunks(new Uint8Array(CMD.stop));
+  await writeChunks(new Uint8Array(prof.stop));
   log('job sent');
 }
 
@@ -289,17 +345,72 @@ $('print').onclick = async () => {
 $('feed').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
   try {
-    await writeChunks(new Uint8Array(CMD.enable));   // 10 FF FE 01
+    const prof = DEVICES[profileKey];
+    await writeChunks(new Uint8Array(prof.enable)); // per-class enable pair
     await sleep(120);
-    await writeChunks(new Uint8Array([0x1D, 0x0C])); // printerPositionLuck
+    await writeChunks(new Uint8Array(CMD.position)); // 1D 0C printerPositionLuck
     await sleep(60);
     await writeChunks(new Uint8Array(CMD.feed()));   // 1B 4A 50 (80 dots)
     await sleep(60);
-    await writeChunks(new Uint8Array(CMD.stop));     // 10 FF FE 45
+    await writeChunks(new Uint8Array(prof.stop));    // per-class stop pair
     log('feed sequence sent');
   } catch (e) { log('feed error: ' + e.message); }
 };
 $('status').onclick = status;
+
+// --- Commands section ---
+function hex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' '); }
+const gb = new TextDecoder('gb2312');
+
+async function sendShow(label, bytes, opts = {}) {
+  if (!writeChar) { log('Not connected'); return null; }
+  notifyQueue.length = 0;
+  await writeChunks(new Uint8Array(bytes));
+  log(`${label}: sent ${hex(bytes)}`);
+  if (opts.noReply) return null;
+  const v = await waitNotify(b => b.length >= 1 && !(b.length === 3 && b[0] === 0x02), opts.timeout || 2500);
+  if (!v) { log(`${label}: no reply`); return null; }
+  log(`${label}: raw=${hex(v)}`);
+  const err = decodeError(v);
+  if (err !== null) { log(`${label}: error reply, SDK code = ${err}`); return v; }
+  if (opts.text) log(`${label}: text=${JSON.stringify(gb.decode(v).replace(/\0/g, '').trim())}`);
+  return v;
+}
+const num = (id) => parseInt($(id).value, 10);
+
+$('bAllInfo').onclick = () => sendShow('all-info', CMD.infoAll, { text: true });
+$('bBoot').onclick = () => sendShow('boot', CMD.boot, { text: true });
+$('bTimeFormat').onclick = () => sendShow('time-format', CMD.getTimeFormat, { text: true });
+$('bBattery').onclick = async () => {
+  const v = await sendShow('battery', CMD.battery);
+  const b = v && decodeBattery(v);
+  if (b) log(`battery: ${b.percent}% (status byte 0x${b.status.toString(16).padStart(2, '0')})`);
+};
+$('bGetDensity').onclick = async () => { const v = await sendShow('get-density', CMD.getDensity); if (v && v.length === 1) log('density = ' + v[0]); };
+$('bGetShutdown').onclick = async () => { const v = await sendShow('get-shutdown', CMD.getShutdown); if (v && v.length >= 2) log('shutdown = ' + ((v[0] << 8) | v[1]) + ' min (BE16 guess)'); };
+$('bGetSpeed').onclick = async () => { const v = await sendShow('get-speed', CMD.getSpeed); if (v && v.length === 1) log('speed = ' + v[0]); };
+$('bSetDensity').onclick = () => sendShow('set-density', CMD.setDensity(num('inDensity')));
+$('bSetShutdown').onclick = () => sendShow('set-shutdown', CMD.setShutdown(num('inShutdown')));
+$('bSetSpeed').onclick = () => sendShow('set-speed', CMD.setSpeed(num('inSpeed')));
+$('bSetWidth').onclick = () => sendShow('set-width', CMD.setWidth(num('inWidth')));
+$('bSetMode').onclick = () => sendShow('set-mode', CMD.setMode(num('inMode')));
+$('bSetHeating').onclick = () => sendShow('set-heating', CMD.setHeating(num('inHeating')));
+$('bAutoAdjust').onclick = () => sendShow('auto-adjust', CMD.autoAdjust(num('inAdjust')));
+$('bMarkFirst').onclick = () => sendShow('mark-first', CMD.markFirst, { noReply: true });
+$('bMarkNotLast').onclick = () => sendShow('mark-not-last', CMD.markNotLast, { noReply: true });
+$('bMarkLast').onclick = () => sendShow('mark-last', CMD.markLast, { noReply: true });
+$('bPosition').onclick = () => sendShow('position', CMD.position, { noReply: true });
+$('bPlatform').onclick = () => sendShow('platform', CMD.platform, { noReply: true });
+$('bRecovery').onclick = () => {
+  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this did NOT clear the 0xB9 latch; a power cycle was needed afterwards. Continue?')) return;
+  sendShow('recovery', CMD.recovery, { noReply: true });
+};
+$('bHex').onclick = async () => {
+  const bytes = $('hex').value.trim().replace(/0x/gi, '')
+    .split(/[\s,]+/).filter(Boolean).map(s => parseInt(s, 16));
+  if (!bytes.length || bytes.some(isNaN)) { log('bad hex'); return; }
+  await sendShow('raw', bytes, { text: true });
+};
 </script>
 </body>
 </html>
