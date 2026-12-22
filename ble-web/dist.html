@@ -60,6 +60,9 @@
   <label>Threshold <span id="thVal">128</span></label>
   <input type="range" id="th" min="1" max="254" value="128">
   <label><input type="checkbox" id="dither" style="width:auto"> Floyd–Steinberg dither</label>
+  <label>BLE chunk size (bytes per write)</label>
+  <input type="number" id="chunk" min="16" max="244" step="1" value="20">
+  <div class="hint" id="chunkHint">20 = the vendor's splitWriteNum; safe everywhere. A bigger value (e.g. 180) is faster if the printer accepts it.</div>
   <label>Framing</label>
   <select id="framing">
     <option value="raw">1D 76 30 raw (little-endian) — hardware verified</option>
@@ -274,7 +277,15 @@ $('connect').onclick = async () => {
     });
   }
   setConn(`Connected ${device.name || device.id}`, 'ok');
-  log('Connected — write ' + writeChar.uuid);
+  log('Connected — write ' + writeChar.uuid + ' | write=' + writeChar.properties.write +
+      ' writeNoResp=' + writeChar.properties.writeWithoutResponse + ' notify=' + !!notifyChar);
+  // Android Chrome negotiates ATT MTU on connect; the usable single-write payload is MTU-3.
+  try {
+    const mtu = device.gatt.mtu;
+    log('MTU ' + mtu + ' → max single write ' + (mtu - 3) + ' B');
+    if (mtu > 23) $('chunk').value = Math.min(mtu - 3, 180);
+  } catch (e) {}
+  log('chunk size now ' + chunkSize() + ' B');
 };
 
 $('disconnect').onclick = () => {
@@ -298,8 +309,13 @@ $('probe').onclick = async () => {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // 20-byte chunks, write-with-response, wait for the write to resolve (callback-paced).
+function chunkSize() {
+  const n = parseInt($('chunk').value, 10);
+  return Math.max(16, Math.min(244, isNaN(n) ? 20 : n));
+}
+
 async function writeChunks(bytes) {
-  const CHUNK = 20;
+  const CHUNK = chunkSize();
   for (let i = 0; i < bytes.length; i += CHUNK) {
     const slice = bytes.slice(i, i + CHUNK);
     if (writeChar.properties.write) await writeChar.writeValueWithResponse(slice);
