@@ -276,6 +276,15 @@ Evidence chain:
 4. `10 FF 04` is **not** a sufficient reset; it was sent and the state persisted.
    The D11s doc calls it factory-reset/reset — unverified on the 6181.
 
+### Post-restart status byte (confirmed 2026-12-22)
+After the power cycle, `10 FF 40` → FF03 reads **`01 03`** — the 2-byte credit
+grant (`01 nn`), the same frame seen right after the 2026-12-20 clean start.
+So the healthy idle state is `01 03`, **not** a `02 xx xx` status push. The
+earlier `02 B9 00` was a status *push* with 0xB9 set; the printer returns to
+`01 03` when it has nothing to report.
+Also: enabling FF03 notifications (the CCCD on FF03) is what makes the reply
+visible; FF01 carries `00` in idle and the `AA` per-frame ack during a job.
+
 ### Still open
 - Confirm the post-restart status byte (`10 FF 40` → expect `0x00` or `0x03`).
 - Re-run `fichero6181-uncompressed-LE.xml` (header `1D 76 30 00 CA 00 08 00`, LE
