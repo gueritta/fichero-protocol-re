@@ -147,6 +147,11 @@ cmd + data + xorEndByte   (checksum = XOR of previous bytes)
 > accepted them. No frame starting `FC FF` has ever been seen on FF01/FF02/FF03.
 > Treat `sendDataNew` as a possibly-dead path (older transport, or firmware-gated).
 > Do not implement it unless a capture shows it.
+>
+> **Update 2026-12-22 (Chiara DP-L1S audit):** `FC FF` also prefixes a bare 8-byte
+> command — `setPlatform()` sends `FC FF 00 02 45 02 00 46` through the normal write path
+> (array in `BaseNormalDevice.setPlatform`, **[seen]**). The `sendDataNew` envelope above
+> remains unobserved; the platform-ID command itself is real.
 
 ## Print sequence (seen, `AiYinA4Device` / `BaseLujiangNormalDevice`)
 
@@ -524,12 +529,13 @@ shows for `1F 11 11 nn` does not exist here.
 What is actually called at job end on this device:
 ```
 printerPositionLuck()          -> 1D 0C
-adjustPositionAuto(0x50)       -> 0x50 = 80 dots
+adjustPositionAuto(0x50)       -> 1F 11 50  (auto-adjust label position, n=80)
 printLineDotsLuck(0x50)        -> 1B 4A 50   (same opcode; overridden, delegates to super)
 stopPrintJobLuck(cb)           -> 10 FF FE 45
 ```
 So the "back-feed walk" line in § Open questions is resolved: **no reverse feed exists in the
-6181 SDK**. `1F 11 11 nn` remains a TiMini/D11s-only command, unverified here.
+6181 SDK**. `1F 11 nn` is `adjustPositionAuto` (label auto-adjust) — confirmed in smali
+2026-12-22 (Chiara DP-L1S audit); TiMini's `1F 11 11 nn` was a mislabel of `1F 11` + param.
 
 ### `isOverheat` — bit 4, OR'd with bit 6 gate **[seen]**
 `lambda$printerStatusLuck$6` reads `byte[0]` once and shifts out each bit:
@@ -591,6 +597,11 @@ D11s by 0xMH). Full claim-by-claim table:
 | get all (pipe-delimited) | `10 FF 70` | printerInfoLuck |
 | recovery (NOT a proven factory reset) | `10 FF 04` | setRecoveryLuck |
 | mark first / last / not-last | `1B BB CC` / `1B BB BB` / `1B BB AA` | setMarkPrintFirst / setMarkPrintLast / setMarkPrintNotLast |
+| set print width | `10 FF 15 lo hi` (**LE**) | printerSetWidth |
+| set printer mode | `10 FF 30 27 nn` | setPrinterMode |
+| set heating level | `1F 70 01 nn` | setHeatingLevel |
+| adjust label position | `1F 11 nn` | adjustPositionAuto |
+| set platform ID | `FC FF 00 02 45 02 00 46` | setPlatform |
 
 ### Compression — `setCompress(false)` confirmed, no runtime flip **[seen]**
 `AiYinA4Device.<init>` line 19: `const/4 v0, 0x0` → `invoke-virtual setCompress(Z)`. There is
@@ -641,8 +652,9 @@ takes — it sends `enable → bitmap → (ack) → position → 80-dot feed →
     the `LuckP_D1X_` / `DP_L1S` / `DP_D1` / DingDang class, not to `AiYin*` (see the
     per-device-class table). Do NOT 'fix' the 6181 to F1: it would break the 6181 exactly as
     FE breaks a DP-L1S.
-  - still genuinely unverified on this device: gray raster `1D 47 59 gg`, adjust `1F 11 <marker>`,
-    reverse feed `1F 11 11 nn`. Page markers are now resolved: `1B BB CC/BB/AA` =
+  - still genuinely unverified on this device: gray raster `1D 47 59 gg`. The `1F 11` "adjust"
+    and "reverse feed" items are resolved: `1F 11 nn` = `adjustPositionAuto` (label auto-adjust,
+    **[seen]**; called with 0x50 at job end). Page markers are now resolved: `1B BB CC/BB/AA` =
     setMarkPrintFirst/Last/NotLast (base class, **[seen]**). Grep the smali first. See
     [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md).
 - TiMini-Print's BLE profile uses a flat **50 ms** delay between 20-byte writes; ours is

@@ -89,7 +89,9 @@ SDK's own density/speed path.
   6181 A4 = `10 FF 10 03 nn` (A40a). Both in the SDK.
 - page markers `1B BB CC/BB/AA` — **resolved 2026-12-22**: `setMarkPrintFirst` /
   `setMarkPrintLast` / `setMarkPrintNotLast` (base class).
-- reverse feed `1F 11 11 nn` — still open; not in the 6181 SDK (TiMini/D11s-only claim).
+- reverse feed `1F 11 11 nn` — **resolved 2026-12-22 (Chiara DP-L1S audit)**: `1F 11 nn` is
+  `adjustPositionAuto` (label auto-adjust, **[seen]** in smali); TiMini's 4-byte form was a
+  mislabel of the 3-byte command + param.
 - `10 0C` feed — claimed by the 0xMH D11s doc, **not in the SDK smali**; probe candidate.
 - Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
   select (flashSel + start/end). Unresolved; keep the no-fuzz warning.
