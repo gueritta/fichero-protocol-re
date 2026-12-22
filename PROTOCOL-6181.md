@@ -285,6 +285,25 @@ earlier `02 B9 00` was a status *push* with 0xB9 set; the printer returns to
 Also: enabling FF03 notifications (the CCCD on FF03) is what makes the reply
 visible; FF01 carries `00` in idle and the `AA` per-frame ack during a job.
 
+### Uncompressed `1D 76 30` (LE) frame — hardware verified 2026-12-22 ✅
+On the post-restart healthy printer, `fichero6181-uncompressed-LE.xml` ran:
+`10 FF 10 03 01` paper -> 12x `00` -> `10 FF FE 01` enable -> **1624-byte `1D 76 30`
+frame in 82 chunks of 20 B** (`1D 76 30 00 CA 00 08 00` header = rowBytes 202 LE,
+height 8 LE) -> `1B 4A 50` feed -> `10 FF FE 45` stop.
+Result: **FF01 = `AA`** (bitmap ack), FF02 last `10-FF-FE-45`, FF03
+`01-03` -- i.e. the printer accepted the frame and printed.
+
+So both frame formats are valid on the 6181:
+
+| framing | header | endianness |
+|---|---|---|
+| `1F 10` + zlib | `1F 10` rowBytes height compLen | big-endian |
+| `1D 76 30` raw | `1D 76 30 00` rowBytes height | little-endian |
+
+The earlier `fichero6181-uncompressed.xml` (BE header) was malformed -- that was
+the whole "uncompressed doesn't work" confusion. The `AA` ack only appears when
+the printer is healthy: it is a reliable accept signal.
+
 ### Still open
 - Confirm the post-restart status byte (`10 FF 40` → expect `0x00` or `0x03`).
 - Re-run `fichero6181-uncompressed-LE.xml` (header `1D 76 30 00 CA 00 08 00`, LE
