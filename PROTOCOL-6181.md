@@ -81,8 +81,22 @@ For every job (roll/tag/fanfold/tattoo):
 1. `setA40aPaperTypeNoCallback(n)` → `10 FF 10 03 nn`
 2. `printerWakeupLuck()`
 3. `enablePrinterLuck()` → `10 FF FE 01`
-4. `sendBitmap(bitmap)` → rasterize + compress + frame (`1F 10` zlib block inside
-   `PrinterImageProcessor.getBitmapByteArrayCompress`), streamed via `B3.c.e`
+4. `sendBitmap(bitmap)` → rasterize + frame, streamed via `B3.c.e`
+
+   **Frame format — the 6181 is the UNCOMPRESSED AiYin variant.**
+   `AiYinA4Device.<init>` calls `setCompress(false)`, so `getBitmapConvert` falls
+   through to `PrinterImageProcessor.getBitmapByteArray(bitmap, 0)` and emits:
+
+   ```
+   1D 76 30 00 | rowBytes_hi rowBytes_lo | height_hi height_lo | raw 1-bit data
+   ^          ^  (1D=29 76=118 30=48  gray=0)      u16 BE       u16 BE
+   ```
+
+   Total = 8 + rowBytes*height bytes, **no zlib, no length field**. Bit `0x80` of
+   each byte is the leftmost pixel; a bit is set when `(R+G+B)/3 < 0x80` (dark).
+   The `1F 10 ... <zlib|compLen>` frame is the **Lujiang / isCompress=true** path and
+   is *not* what the 6181 accepts — sending it makes the printer accept the bytes,
+   feed paper on the `1B 4A 50`, and print nothing.
 5. `printLineDotsLuck(getEndLineDot())` — end-of-job line feed = **80 dots** for the 6181
 6. `stopPrintJobLuck(cb)` → `10 FF FE 45` (awaits filter-match ack)
 
