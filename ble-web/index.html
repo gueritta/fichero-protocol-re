@@ -288,7 +288,16 @@ $('print').onclick = async () => {
 
 $('feed').onclick = async () => {
   if (!writeChar) { log('Not connected'); return; }
-  await writeChunks(new Uint8Array(CMD.feed())); log('feed sent');
+  try {
+    await writeChunks(new Uint8Array(CMD.enable));   // 10 FF FE 01
+    await sleep(120);
+    await writeChunks(new Uint8Array([0x1D, 0x0C])); // printerPositionLuck
+    await sleep(60);
+    await writeChunks(new Uint8Array(CMD.feed()));   // 1B 4A 50 (80 dots)
+    await sleep(60);
+    await writeChunks(new Uint8Array(CMD.stop));     // 10 FF FE 45
+    log('feed sequence sent');
+  } catch (e) { log('feed error: ' + e.message); }
 };
 $('status').onclick = status;
 </script>
