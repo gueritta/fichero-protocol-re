@@ -126,6 +126,7 @@
     <button id="bVerifySetters">Verify setters (roundtrip)</button>
     <button id="bVerifyPsdk" class="primary">Verify PSDK probes</button>
     <button id="bVerifyPsdk2" class="primary">Verify PSDK probes 2</button>
+    <button id="bPsdkSlow" class="primary">PSDK actions (slow step)</button>
   </div>
   <label>Raw hex</label>
   <div class="row">
@@ -816,6 +817,42 @@ $('bVerifyPsdk2').onclick = async () => {
   await sendShow('img1F00-feed', CMD.feed(0x20), { noReply: true });
   await sendShow('img1F00-stop', CMD.stop, { noReply: true });
   log('=== psdk probes 2 done ===');
+};
+
+// Slow-step re-run of the observable commands: 3 s between each so paper movement can
+// be attributed per command. Numbered in the log; watch the paper and count steps.
+$('bPsdkSlow').onclick = async () => {
+  if (!confirm('Slow-step run: each command fires with a 3 s gap. Watch the paper and note the step numbers: 1 init, 2 feedLines, 3 align, 4 feedCut, 5 changeSpeedA, 6 ASCII text, 7 1F00 blank raster. Continue?')) return;
+  log('=== PSDK slow-step run ===');
+  const steps = [
+    ['1-init', CMD.init],
+    ['2-feedLines', CMD.feedLines(1)],
+    ['3-align', CMD.align(0)],
+    ['4-feedCut', CMD.feedCut],
+    ['5-changeSpeedA', CMD.changeSpeedA],
+  ];
+  for (const [label, cmd] of steps) {
+    await sendShow('slow-' + label, cmd, { noReply: true });
+    await sleep(3000);
+    await verifyOne(`status-${label}`, CMD.status);
+    await sleep(3000);
+  }
+  log('slow-6-textpath: enable + ASCII "HELLO123\\n" + feed + stop');
+  await sendShow('slow-6-enable', CMD.enable, { noReply: true });
+  await sendShow('slow-6-bytes', Array.from(new TextEncoder().encode('HELLO123\n')), { noReply: true });
+  await sendShow('slow-6-feed', CMD.feed(0x20), { noReply: true });
+  await sendShow('slow-6-stop', CMD.stop, { noReply: true });
+  await sleep(3000);
+  log('slow-7-image1F00: blank 64x64 raster');
+  const blank = new Uint8Array(8 * 64);
+  const frame = await psdkImage1F00(8, 64, blank);
+  log('slow-7-frame: ' + hex(frame));
+  await sendShow('slow-7-enable', CMD.enable, { noReply: true });
+  await sendShow('slow-7-frame', frame, { noReply: true });
+  await sendShow('slow-7-feed', CMD.feed(0x20), { noReply: true });
+  await sendShow('slow-7-stop', CMD.stop, { noReply: true });
+  await sleep(3000);
+  log('=== PSDK slow-step done ===');
 };
 
 // ?autoverify=1 -> as soon as a write char is bound, run the full getter sweep.
