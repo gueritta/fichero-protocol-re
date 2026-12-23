@@ -121,6 +121,10 @@
     <button id="bPlatform">Platform ID</button>
     <button id="bRecovery">Recovery</button>
   </div>
+  <div class="row" style="margin-top:8px">
+    <button id="bVerify" class="primary">Verify getters (all)</button>
+    <button id="bVerifySetters">Verify setters (roundtrip)</button>
+  </div>
   <label>Raw hex</label>
   <div class="row">
     <input type="text" id="hex" placeholder="10 FF 20 EF">
@@ -142,8 +146,11 @@ const $ = (id) => document.getElementById(id);
 const logEl = $('log');
 function log(msg) {
   const t = new Date().toLocaleTimeString();
-  logEl.textContent += `[${t}] ${msg}\n`;
+  const line = `[${t}] ${msg}`;
+  logEl.textContent += line + '\n';
   logEl.scrollTop = logEl.scrollHeight;
+  // mirror every line to the sandbox server (serve.py POST /log -> session.log)
+  try { fetch('/log', { method: 'POST', body: line }).catch(() => {}); } catch (e) {}
 }
 
 const SERVICE = 0xff00;
@@ -411,6 +418,72 @@ $('bHex').onclick = async () => {
   if (!bytes.length || bytes.some(isNaN)) { log('bad hex'); return; }
   await sendShow('raw', bytes, { text: true });
 };
+
+// --- verify runners ---
+async function verifyOne(label, bytes, opts = {}) {
+  if (!writeChar) { log('Not connected'); return null; }
+  notifyQueue.length = 0;
+  await writeChunks(new Uint8Array(bytes));
+  const v = await waitNotify(b => b.length >= 1 && !(b.length === 3 && b[0] === 0x02), opts.timeout || 3000);
+  if (!v) { log(`${label}: NO REPLY`); return { ok: false }; }
+  const err = decodeError(v);
+  if (err !== null) { log(`${label}: ERROR code ${err} raw=${hex(v)}`); return { ok: false, err, raw: v }; }
+  let extra = '';
+  if (opts.text) extra = ' text=' + JSON.stringify(gb.decode(v).replace(/\0/g, '').trim());
+  log(`${label}: OK raw=${hex(v)}${extra}`);
+  return { ok: true, raw: v };
+}
+
+const GETTERS = [
+  ['status',       CMD.status],
+  ['model',        CMD.model],
+  ['firmware',     CMD.firmware],
+  ['serial',       CMD.serial],
+  ['boot',         CMD.boot],
+  ['all-info',     CMD.infoAll],
+  ['battery',      CMD.battery],
+  ['getDensity',   CMD.getDensity],
+  ['getShutdown',  CMD.getShutdown],
+  ['getSpeed',     CMD.getSpeed],
+  ['getTimeFormat', CMD.getTimeFormat],
+];
+
+$('bVerify').onclick = async () => {
+  log('=== verify getters ===');
+  const results = {};
+  for (const [label, cmd] of GETTERS) results[label] = await verifyOne(label, cmd, { text: true });
+  log('=== summary: ' + GETTERS.map(([l]) => `${l}:${results[l] && results[l].ok ? '+' : '−'}`).join('  '));
+};
+
+$('bVerifySetters').onclick = async () => {
+  if (!confirm('Roundtrip setter check: get current value, then set the SAME value back. Sends the density, shutdown and speed setters. Continue?')) return;
+  log('=== verify setters (roundtrip) ===');
+  const pairs = [
+    ['density', CMD.getDensity, (v) => (v.length === 1 && v[0] >= 1 && v[0] <= 15) ? CMD.setDensity(v[0]) : null],
+    ['shutdown', CMD.getShutdown, (v) => { const m = (v[0] << 8) | v[1]; return (v.length >= 2 && m >= 0 && m <= 480) ? CMD.setShutdown(m) : null; }],
+    ['speed', CMD.getSpeed, (v) => (v.length === 1 && v[0] >= 0 && v[0] <= 15) ? CMD.setSpeed(v[0]) : null],
+  ];
+  for (const [name, get, make] of pairs) {
+    const r = await verifyOne(name + '-get', get);
+    if (!r || !r.ok) { log(name + ': skipped (no current value)'); continue; }
+    const setBytes = make(r.raw);
+    if (!setBytes) { log(name + ': skipped (value out of sane range, raw=' + hex(r.raw) + ')'); continue; }
+    await verifyOne(name + '-set', setBytes);
+    await sleep(300);
+  }
+  log('=== setters done ===');
+};
+
+// ?autoverify=1 -> as soon as a write char is bound, run the full getter sweep.
+// Results stream to serve.py's session.log, so the sandbox can read them.
+if (new URLSearchParams(location.search).has('autoverify')) {
+  log('autoverify armed: getter sweep will run on connect');
+  const av = setInterval(() => {
+    if (!writeChar) return;
+    clearInterval(av);
+    setTimeout(() => $('bVerify').click(), 800);
+  }, 500);
+}
 </script>
 </body>
 </html>
