@@ -59,7 +59,6 @@ stopPrintJobLuckSimple() -> 10 FF FE 45
 | `AiYin*` — incl. **`Fichero6181`** | `10 FF FE 01` | `10 FF FE 45` | `com.lj.fichero` smali `AiYinA4Device`; grep of 17.7k smali files finds **no** `F1 03` |
 | `AiYin4777` | `10 FF FE 01` | `10 FF FE 45` | `com.lj.fichero` smali (4777 path) |
 | `CRAFTS_CO_4777` | `10 FF FE 01` | `10 FF FE 45` | `com.lj.fichero` smali (4777 path) |
-| `DP_L2Pro_JTKerry` ("PeriPage+" = PeriPage A6) | `10 FF FE 01` | `10 FF FE 45` | `PrinterEnum.smali` "PeriPage+" -> `DP_L2Pro_JTKerry` -> `DP_L2Pro` -> `BaseNormalDevice`; `COMMUNITY-PERIPAGE-A6-AUDIT.md` |
 
 How to read this:
 
