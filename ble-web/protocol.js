@@ -32,7 +32,10 @@ export const CMD = {
   getSpeed: [0x10, 0xFF, 0x20, 0xA0],
   setSpeed: (n) => [0x10, 0xFF, 0xC0, n],
 
+  // Vendor PSDK: Go's time.go sends 10 FF B0 01 01 (with payload) — our bare 10 FF B0
+  // is silent on V3.0.0_YC; re-probe with the payload before declaring it dead.
   getTimeFormat: [0x10, 0xFF, 0xB0],
+  getTimeFormatPsdk: [0x10, 0xFF, 0xB0, 0x01, 0x01],
 
   // setRecoveryLuck — deliberately labelled "recovery", NOT factory reset:
   // on the 6181 it does not clear the 0xB9 latch and only a power cycle restored printing.
@@ -51,13 +54,43 @@ export const CMD = {
   markFirst:   [0x1B, 0xBB, 0xCC],
   markNotLast: [0x1B, 0xBB, 0xBB],
   markLast:    [0x1B, 0xBB, 0xAA],
-
   // --- positioning / feed ---
   position: [0x1D, 0x0C],               // printerPositionLuck (head back to start)
   feed:     (dots = 0x50) => [0x1B, 0x4A, dots], // printLineDotsLuck
+  backFeed: (dots = 0x50) => [0x10, 0xFF, 0x81, dots], // EBackLineDot — retract n dots (vendor PSDK)
+  feedLines: (n = 1) => [0x1B, 0x64, n], // ELineRow — feed n lines
+  align:    (n = 0) => [0x1B, 0x61, n],  // ELocation — alignment (0 left / 1 center / 2 right)
+  init:     [0x1B, 0x40],                // EResetA — ESC/POS-style init
+  cut:      [0x1D, 0x56, 0x00],          // ECut — cut paper
+  feedCut:  [0x1D, 0x56, 0x42, 0x01],    // ELineDotCut — feed + cut
+  learnGap: [0x10, 0xFF, 0x03],          // ELearnLabelGap — learn label gap (vendor PSDK)
+  gapSensor:[0x10, 0xFF, 0x05],          // EGapSensor
+  setGapDac:(n) => [0x10, 0xFF, 0x06, n],// ESetGapDac
+
+  // --- device identity extras (vendor PSDK: EVersion / EName / EMac / ENN) ---
+  devVersion: [0x10, 0xFF, 0x30, 0x10], // device version (distinct from 20 F1 printer FW)
+  btName:     [0x10, 0xFF, 0x30, 0x11], // Bluetooth name — the PeriPage A6 script's getter
+  btMac:      [0x10, 0xFF, 0x30, 0x12], // Bluetooth MAC
+  nn:         [0x10, 0xFF, 0x20, 0xF9], // ENN info variant
+  getKey:     [0x10, 0xFF, 0x20, 0x00], // EGetKey
+  getCmd:     [0x10, 0xFF, 0x74],       // EGetCmd
+  setCmd:     (b) => [0x10, 0xFF, 0x79, b], // ESetCmd
+  tempHum:    [0x10, 0xFF, 0x50, 0xF0], // PrinterTempHumArg — temperature/humidity
+  setTime:    (y, m, d, hh, mm, ss) => [0x10, 0xFF, 0x14, 0x02, y, m, d, hh, mm, ss], // ESetCurrentTime
+  changeSpeedA: [0x1F, 0x60, 0x02, 0x02], // EChangeSpeedA — vendor PSDK speed path
+  btType:     [0x1F, 0xB2, 0x10],       // EBTType (get); set = 1F B2 11
+  backPaperA: [0x1F, 0x11, 0x10, 0x00, 0x20], // EBackPaperA — paper back-feed variant
+
   paper:    (p1, p2) => [0x1F, 0x80, p1, p2],    // base-class set paper type
   // AiYinNormalDevice label paper: 10 FF 84 nn ; AiYinA4Device A4 paper: 10 FF 10 03 nn
   paperA4:  (n = 1) => [0x10, 0xFF, 0x10, 0x03, n],
+  // 10 FF 10 is a subcommand family: 10 FF 10 00 nn = thickness (density),
+  // 10 FF 10 03 nn = paper type (both above). Vendor PSDK: EThickness / EPaperType.
+  paperQ3:   (n = 1) => [0x10, 0xFF, 0x84, n],    // EPaperTypeQ3 (label branch)
+  getPaperQ3: [0x10, 0xFF, 0x85],                 // EGetPaperTypeQ3
+  enableMode: (n = 0) => [0x10, 0xFF, 0xBD, n],   // EEnableMode
+  enableGray: [0x10, 0xFF, 0xBD, 0x02],           // EEnableGray
+
 
   // --- Lujiang-class enable/stop pair (DP-L1S / LuckP_D1X_ / DP_D1 / DingDang) ---
   // enablePrinterLuck builds 10 FF F1 <enablePrinterMode>, mode = 3 for Lujiang.
