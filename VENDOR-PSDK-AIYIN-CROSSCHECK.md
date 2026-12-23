@@ -81,6 +81,33 @@ vendor's `1F 60 02 02`).
    `10 FF B0` is silent on `V3.0.0_YC`. Re-probe with the payload
    (`getTimeFormatPsdk` in `protocol.js`) before declaring the command dead.
 
+## Hardware verdicts — probed on the 6181 (firmware V3.0.0_YC, 2026-12-23)
+
+Ran via `ble-web` "Verify PSDK probes" (reply capture + status check after each action;
+log: `ble-web/session.log`). Baseline re-confirmed: the 11-getter sweep reproduced exactly
+(9/11 answer; getSpeed and bare `10 FF B0` silent).
+
+| Command | Reply / behaviour | Verdict |
+|---|---|---|
+| `10 FF 30 12` EMac | `98 52 11 00 28 E8` **repeated twice** (12 bytes = MAC×2, matches the doubled MAC field in `10 FF 70` all-info) | ✅ works |
+| `10 FF 20 F9` ENN | `NN0000531` | ✅ works |
+| `10 FF 85` EGetPaperTypeQ3 | `01` | ✅ works |
+| `10 FF 81 10` EBackLineDot | status stays `00` (all clear) — paper retract not visually confirmed | ✅ accepted |
+| `1D 56 00` ECut | silent (no cutter on the A4 unit) | ⚠ no-op here |
+| `10 FF 30 10` EVersion | silent | ❌ not on this firmware |
+| `10 FF 30 11` EName | silent | ❌ not on this firmware (PeriPage-A6-firmware feature) |
+| `10 FF 20 00` EGetKey, `10 FF 74` EGetCmd, `1F B2 10` EBTType, `10 FF 50 F0` temp/hum | silent | ❌ not on this firmware |
+| `10 FF B0 01 01` (payload form) | silent | ❌ **mystery #4 settled: not a payload issue — `10 FF B0` simply does not exist on V3.0.0_YC** |
+
+### ⚠ `10 FF 03` ELearnLabelGap faults the A4 6181 — do not re-run
+
+Sending `10 FF 03` made the printer stop answering for ~10 s, then the device pushed an
+**ASCII error: `45 52 33` = "ER3"**, followed by two `00` bytes (error cleared by itself).
+"ER3" is a **newly observed error path** — the device pushes human-readable ASCII error
+codes (`ERx`) asynchronously, distinct from the `FF nn` error replies in
+`AiYinUploadErrorCode`. On the A4 sheet unit the label-gap calibration the command drives
+has nothing to calibrate, so it faults and self-recovers. Treat `10 FF 03` as label-printer-only.
+
 ## Closest A4 relatives in the community (for further cross-audits)
 
 - `M-Wham/m08f-printer` — M08F A4 (Phomemo/COLORWING/AIMO), USB `0483:5740`. The USB path
@@ -92,8 +119,11 @@ vendor's `1F 60 02 02`).
 
 ## Open items
 
-- Probe `10 FF 81`, `10 FF 03`, `1D 56 00`, `10 FF 30 10/11/12` on the 6181 (`ble-web`
-  raw-hex sender or a new verify batch).
-- Re-probe `10 FF B0 01 01` vs bare `10 FF B0`.
-- Check whether `1F 60 02 02` (vendor speed path) works on the 6181 where `10 FF C0` is
-  smali-derived.
+- Probe the remaining PSDK getters on the 6181: `10 FF 33 00` getDeviceInfo, `10 FF 31 01/03`
+  WiFi status/name, `10 FF 35 xx` NFC getters, `10 FF 05` gapSensor.
+- Probe the ESC/POS-side actions: `1B 40` init, `1B 64 n` feed lines, `1B 61 n` align,
+  `1D 56 42 01` feed+cut, `1F 60 02 02` changeSpeedA.
+- Print-path probes: direct ASCII text (enable + text bytes) and the `1F 00` compressed
+  framing (zlib minus first 2 bytes).
+- Deliberate (stateful, only with eyes on the printer): `10 FF BD 02` enableGray,
+  `10 FF 14 02` setTime (payload encoding unverified — do not guess).

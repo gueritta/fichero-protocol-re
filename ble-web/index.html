@@ -124,6 +124,8 @@
   <div class="row" style="margin-top:8px">
     <button id="bVerify" class="primary">Verify getters (all)</button>
     <button id="bVerifySetters">Verify setters (roundtrip)</button>
+    <button id="bVerifyPsdk" class="primary">Verify PSDK probes</button>
+    <button id="bVerifyPsdk2" class="primary">Verify PSDK probes 2</button>
   </div>
   <label>Raw hex</label>
   <div class="row">
@@ -472,6 +474,109 @@ $('bVerifySetters').onclick = async () => {
     await sleep(300);
   }
   log('=== setters done ===');
+};
+
+// Vendor PSDK probe set (iprtapp.com/psdk) — getters with reply capture, then the
+// three action probes with a status query after each. See VENDOR-PSDK-AIYIN-CROSSCHECK.md.
+const PSDK_GETTERS = [
+  ['devVersion',     CMD.devVersion],
+  ['btName',         CMD.btName],
+  ['btMac',          CMD.btMac],
+  ['nn',             CMD.nn],
+  ['getKey',         CMD.getKey],
+  ['getCmd',         CMD.getCmd],
+  ['getPaperQ3',     CMD.getPaperQ3],
+  ['btType',         CMD.btType],
+  ['tempHum',        CMD.tempHum],
+  ['timeFormatPsdk', CMD.getTimeFormatPsdk],
+];
+const PSDK_ACTIONS = [
+  ['backFeed(0x10)', CMD.backFeed(0x10)],
+  ['cut',            CMD.cut],
+  // learnGap (10 FF 03) REMOVED: it faults the A4 6181 with async ASCII error "ER3".
+  // Label-printer-only; see VENDOR-PSDK-AIYIN-CROSSCHECK.md.
+];
+
+$('bVerifyPsdk').onclick = async () => {
+  if (!confirm('PSDK probe batch: 10 getters with reply capture, then backFeed/cut with a status check after each. Continue?')) return;
+  log('=== verify PSDK probes ===');
+  const results = {};
+  for (const [label, cmd] of PSDK_GETTERS) results[label] = await verifyOne(label, cmd, { text: true });
+  log('=== psdk summary: ' + PSDK_GETTERS.map(([l]) => `${l}:${results[l] && results[l].ok ? '+' : '−'}`).join('  '));
+  for (const [label, cmd] of PSDK_ACTIONS) {
+    await sendShow('psdk-' + label, cmd, { noReply: true });
+    await sleep(500);
+    await verifyOne(`status-after-${label}`, CMD.status);
+  }
+  log('=== psdk probes done ===');
+};
+
+// Batch 2 — remaining safe PSDK surface: network/NFC/gap getters, ESC/POS-side actions,
+// and two print-path probes (direct ASCII text; 1F 00 compressed framing).
+const PSDK_GETTERS2 = [
+  ['gapSensor',     CMD.gapSensor],
+  ['getDeviceInfo', CMD.getDeviceInfo],
+  ['wifiSta',       CMD.wifiSta],
+  ['wifiName',      CMD.wifiName],
+  ['nfcUID',        CMD.nfcUID],
+  ['nfcPaper',      CMD.nfcPaper],
+];
+const PSDK_ACTIONS2 = [
+  ['init(1B40)',      CMD.init],
+  ['feedLines(1B64)', CMD.feedLines(1)],
+  ['align(1B61)',     CMD.align(0)],
+  ['feedCut(1D5642)', CMD.feedCut],
+  ['changeSpeedA',    CMD.changeSpeedA],
+];
+
+async function psdkDeflate(bytes) {
+  const cs = new CompressionStream('deflate');
+  const w = cs.writable.getWriter();
+  w.write(bytes); w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+async function psdkImage1F00(rowBytes, height, rows) {
+  const comp = await psdkDeflate(rows);
+  const payload = comp.slice(2);           // 1F 00 branch drops the first 2 zlib bytes
+  const out = new Uint8Array(10 + payload.length);
+  out.set([0x1F, 0x00]);
+  out[2] = (rowBytes >> 8) & 0xff; out[3] = rowBytes & 0xff;
+  out[4] = (height >> 8) & 0xff;  out[5] = height & 0xff;
+  const n = payload.length;
+  out[6] = (n >>> 24) & 0xff; out[7] = (n >>> 16) & 0xff;
+  out[8] = (n >>> 8) & 0xff;  out[9] = n & 0xff;
+  out.set(payload, 10);
+  return out;
+}
+
+$('bVerifyPsdk2').onclick = async () => {
+  if (!confirm('PSDK batch 2: network/NFC/gap getters, ESC/POS actions (init/feed/align/feedCut/changeSpeedA) with status checks, then two print-path probes (ASCII text, 1F 00 blank raster). ~50 s, uses a little paper. Continue?')) return;
+  log('=== verify PSDK probes 2 ===');
+  const results = {};
+  for (const [label, cmd] of PSDK_GETTERS2) results[label] = await verifyOne(label, cmd, { text: true });
+  log('=== psdk2 summary: ' + PSDK_GETTERS2.map(([l]) => `${l}:${results[l] && results[l].ok ? '+' : '−'}`).join('  '));
+  for (const [label, cmd] of PSDK_ACTIONS2) {
+    await sendShow('psdk2-' + label, cmd, { noReply: true });
+    await sleep(500);
+    await verifyOne(`status-after-${label}`, CMD.status);
+  }
+  // print-path probe A: enable + raw ASCII text + feed + stop
+  log('psdk2-textpath: sending enable + ASCII "HELLO123\\n" + feed + stop');
+  await sendShow('text-enable', CMD.enable, { noReply: true });
+  await sendShow('text-bytes', Array.from(new TextEncoder().encode('HELLO123\n')), { noReply: true });
+  await sendShow('text-feed', CMD.feed(0x20), { noReply: true });
+  await sendShow('text-stop', CMD.stop, { noReply: true });
+  await sleep(800);
+  // print-path probe B: 1F 00 compressed framing, 64x64 blank raster
+  const w = 64, h = 64, rb = 8;
+  const blank = new Uint8Array(rb * h);
+  const frame = await psdkImage1F00(rb, h, blank);
+  log('psdk2-image1F00: ' + hex(frame));
+  await sendShow('img1F00-enable', CMD.enable, { noReply: true });
+  await sendShow('img1F00-frame', frame, { noReply: true });
+  await sendShow('img1F00-feed', CMD.feed(0x20), { noReply: true });
+  await sendShow('img1F00-stop', CMD.stop, { noReply: true });
+  log('=== psdk probes 2 done ===');
 };
 
 // ?autoverify=1 -> as soon as a write char is bound, run the full getter sweep.

@@ -32,8 +32,8 @@ export const CMD = {
   getSpeed: [0x10, 0xFF, 0x20, 0xA0],
   setSpeed: (n) => [0x10, 0xFF, 0xC0, n],
 
-  // Vendor PSDK: Go's time.go sends 10 FF B0 01 01 (with payload) — our bare 10 FF B0
-  // is silent on V3.0.0_YC; re-probe with the payload before declaring it dead.
+  // Vendor PSDK: Go's time.go sends 10 FF B0 01 01 (with payload). BOTH forms are
+  // silent on V3.0.0_YC — not a payload issue, the command just doesn't exist there.
   getTimeFormat: [0x10, 0xFF, 0xB0],
   getTimeFormatPsdk: [0x10, 0xFF, 0xB0, 0x01, 0x01],
 
@@ -61,17 +61,22 @@ export const CMD = {
   feedLines: (n = 1) => [0x1B, 0x64, n], // ELineRow — feed n lines
   align:    (n = 0) => [0x1B, 0x61, n],  // ELocation — alignment (0 left / 1 center / 2 right)
   init:     [0x1B, 0x40],                // EResetA — ESC/POS-style init
-  cut:      [0x1D, 0x56, 0x00],          // ECut — cut paper
+  cut:      [0x1D, 0x56, 0x00],          // ECut — silent no-op on the 6181 (no cutter)
   feedCut:  [0x1D, 0x56, 0x42, 0x01],    // ELineDotCut — feed + cut
+  // ⚠ 10 FF 03 faults the A4 6181: no reply for ~10 s, then ASCII error "ER3", self-clears.
+  // Label-printer-only; do not re-run on the 6181.
   learnGap: [0x10, 0xFF, 0x03],          // ELearnLabelGap — learn label gap (vendor PSDK)
   gapSensor:[0x10, 0xFF, 0x05],          // EGapSensor
   setGapDac:(n) => [0x10, 0xFF, 0x06, n],// ESetGapDac
 
   // --- device identity extras (vendor PSDK: EVersion / EName / EMac / ENN) ---
+  // Hardware (6181, V3.0.0_YC, 2026-12-23): btMac answers MAC repeated twice; nn answers
+  // "NN0000531". devVersion and btName are SILENT on this firmware (btName is a
+  // PeriPage-A6-firmware feature). getKey/getCmd/btType/tempHum also silent.
   devVersion: [0x10, 0xFF, 0x30, 0x10], // device version (distinct from 20 F1 printer FW)
   btName:     [0x10, 0xFF, 0x30, 0x11], // Bluetooth name — the PeriPage A6 script's getter
-  btMac:      [0x10, 0xFF, 0x30, 0x12], // Bluetooth MAC
-  nn:         [0x10, 0xFF, 0x20, 0xF9], // ENN info variant
+  btMac:      [0x10, 0xFF, 0x30, 0x12], // Bluetooth MAC — reply = MAC repeated twice
+  nn:         [0x10, 0xFF, 0x20, 0xF9], // ENN info variant — reply "NN0000531"
   getKey:     [0x10, 0xFF, 0x20, 0x00], // EGetKey
   getCmd:     [0x10, 0xFF, 0x74],       // EGetCmd
   setCmd:     (b) => [0x10, 0xFF, 0x79, b], // ESetCmd
@@ -80,6 +85,13 @@ export const CMD = {
   changeSpeedA: [0x1F, 0x60, 0x02, 0x02], // EChangeSpeedA — vendor PSDK speed path
   btType:     [0x1F, 0xB2, 0x10],       // EBTType (get); set = 1F B2 11
   backPaperA: [0x1F, 0x11, 0x10, 0x00, 0x20], // EBackPaperA — paper back-feed variant
+
+  // --- network / NFC / device info (vendor PSDK, getters only) ---
+  getDeviceInfo: [0x10, 0xFF, 0x33, 0x00], // EGetDeviceInfo
+  wifiSta:       [0x10, 0xFF, 0x31, 0x01], // EGetWifiSta
+  wifiName:      [0x10, 0xFF, 0x31, 0x03], // EGetWifiName
+  nfcUID:        [0x10, 0xFF, 0x35, 0x21], // ENfcUID
+  nfcPaper:      [0x10, 0xFF, 0x35, 0x12], // ENfcPaper
 
   paper:    (p1, p2) => [0x1F, 0x80, p1, p2],    // base-class set paper type
   // AiYinNormalDevice label paper: 10 FF 84 nn ; AiYinA4Device A4 paper: 10 FF 10 03 nn
