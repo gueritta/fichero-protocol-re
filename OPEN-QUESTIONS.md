@@ -80,6 +80,17 @@ on-wire probe to confirm the 6181 firmware accepts them (low risk, same class). 
 TiMini candidates `1F 11 <marker>` / `1D 47 59 gg` stay unverified and are **not** the
 SDK's own density/speed path.
 
+## P2 — probe candidates harvested from community audits
+
+- `10 FF 30 11` — device-name getter from eliasweingaertner/peripage-A6-bluetooth
+  (`getDeviceName()`). Same family as `10 FF 30 27 nn` (setPrinterMode). **Absent** from
+  the `com.lj.fichero` smali tree; PeriPage-firmware-specific or newer SDK. Safe to probe
+  on the 6181 and watch for a name-string reply.
+- Text path: `10 FF FE 01` + raw ASCII (incl. `\n`) prints text on the A6. The 6181 vendor
+  app renders text to raster instead; untested on 6181 hardware.
+- Blank-raster feed: 34x121 zero bytes after the frame as a paper feed (A6 script).
+  Untested on the 6181.
+
 ## P2 — unverified, low priority
 
 - `1D 0C` vs `1B 4A 50` — **resolved 2026-12-22 (0xMH audit)**: both exist; `1D 0C` is the
