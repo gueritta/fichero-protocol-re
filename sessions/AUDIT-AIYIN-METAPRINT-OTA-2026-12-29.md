@@ -73,3 +73,31 @@ the known endpoints").
    real browser), or install `android-platform-tools` + attach a phone.
 2. Record sha256; unzip; `strings classes*.dex | grep -iE 'firmware|ota|upgrade|update|http'`;
    follow any new API host with a read-only guest-token query for the 6181 (never flash).
+
+## 7. Addendum (same session, main agent) — the app's API host IS visible without the APK
+
+While re-checking the Play Store listing for `com.aiyin.metaprint`
+(`https://play.google.com/store/apps/details?id=com.aiyin.metaprint&hl=en`, HTTP 200,
+1,221,297 B saved to `/tmp/play_metaprint.html`), the page embeds the app's privacy-policy
+URL, which exposes its backend host **`metaprint-api.iprtapp.com`**:
+
+    https://metaprint-api.iprtapp.com/api/v1/agreement/preview?locale=en_US&type=PRIVACY_...
+
+Read-only probes of that host (no auth, no writes):
+
+| Request | Result |
+|---|---|
+| `GET /api/v1/agreement/preview?locale=en_US&type=PRIVACY_POLICY` | **200** — host is live |
+| `GET /api/v1/firmware` | 404 |
+| `GET /api/v1/ota` | 500 |
+| `GET /api/v1/version` | 404 |
+| `GET /api/v1/upgrade` | 500 |
+| `GET /api/v1/device/firmware` | 500 |
+| `GET /api/v1/resources/firmware` | 500 |
+
+⇒ The metaprint backend is a real, separate host (`iprtapp.com`, i.e. IPRT — the same vendor
+name that appears in the ShippingPrinter driver and the PSDK cross-check), **not** the
+LuckJingle APIs. No firmware endpoint was confirmed by path guessing: the 500s are
+generic handler errors for unknown routes, not evidence of an OTA API. The endpoint list
+would have to come from the APK itself (step §6.1). This narrows §5's first unknown:
+the backend host is different; whether it carries an OTA row for the 6181 is still unknown.
