@@ -44,5 +44,6 @@ it straight from a Chromium-based browser served over LAN HTTPS.
 - 20-byte chunks, write-with-response, next chunk when the previous write resolves (callback-paced,
   0 ms fixed delay). TiMini-Print uses 50 ms; both work.
 - Enable → wakeup (12×00) → frame → `AA` on FF01 → feed → stop.
-- If the printer is in the blocked status latch (`10 FF 40` → `0xB9`), a power cycle is the only
-  reset found so far.
+- A raster wider than 1648 dots locks the 6181 up (battery/watchdog reset recovers it, ~40 min;
+  `10 FF 04` recovery replies `OK` but does *not* clear a lock-up). The earlier "`0xB9` status
+  latch" was a misread of the MTU announcement `02 B9 00` (MTU 185).

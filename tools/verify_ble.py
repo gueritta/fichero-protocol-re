@@ -133,7 +133,7 @@ def address_match(d, addr):
 
 DEFAULT_DOTS = {
     "4777": (384, 8),     # 48 B/row, 200 dpi
-    "6181": (1616, 8),    # 210 mm @ 200 dpi -> 202 B/row (use --width 1648 for 216 mm)
+    "6181": (1648, 8),    # 1648 dots = 206 B/row = 216 mm — the real head (2026-12-29)
 }
 
 
@@ -239,7 +239,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--scan", action="store_true")
     ap.add_argument("--width", type=int, default=None,
-                    help="print width in dots (6181: 1616 = 210 mm, 1648 = 216 mm)")
+                    help="print width in dots (6181 head = 1648 dots = 216 mm; any width "
+                         ">1648 locks the printer up, so clamp to <=1648)")
     ap.add_argument("--height", type=int, default=8, help="test raster rows")
     args = ap.parse_args()
     if args.scan:

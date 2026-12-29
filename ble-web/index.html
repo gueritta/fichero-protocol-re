@@ -412,7 +412,7 @@ $('bMarkLast').onclick = () => sendShow('mark-last', CMD.markLast, { noReply: tr
 $('bPosition').onclick = () => sendShow('position', CMD.position, { noReply: true });
 $('bPlatform').onclick = () => sendShow('platform', CMD.platform, { noReply: true });
 $('bRecovery').onclick = () => {
-  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this did NOT clear the 0xB9 latch; a power cycle was needed afterwards. Continue?')) return;
+  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this replies OK but does NOT recover an over-width lock-up (only a battery/watchdog reset does). Continue?')) return;
   sendShow('recovery', CMD.recovery, { noReply: true });
 };
 $('bHex').onclick = async () => {

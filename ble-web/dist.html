@@ -184,7 +184,8 @@ const CMD = {
   getTimeFormatPsdk: [0x10, 0xFF, 0xB0, 0x01, 0x01],
 
   // setRecoveryLuck — deliberately labelled "recovery", NOT factory reset:
-  // on the 6181 it does not clear the 0xB9 latch and only a power cycle restored printing.
+  // on the 6181 it replies `OK` but does NOT recover an over-width lock-up (only a
+  // battery/watchdog reset does). See PROTOCOL-6181.md + AUDIT-2026-12-29.md § 1.4.
   recovery: [0x10, 0xFF, 0x04],
 
   setWidth: (n) => [0x10, 0xFF, 0x15, n & 0xff, (n >> 8) & 0xff], // printerSetWidth — LITTLE-endian (lo,hi)
@@ -256,11 +257,11 @@ const CMD = {
   lujiangStop:   [0x10, 0xFF, 0xF1, 0x45],
 };
 
-// 6181: 1616 dots (203 dpi) ; 4777: 384 dots (200 dpi)
+// 6181: 1648 dots (216 mm) — the real head (width >1648 locks the printer up) ; 4777: 384 dots (200 dpi)
 // enable/stop are per-class: AiYin* uses 10 FF FE 01 / FE 45, Lujiang (DP-L1S etc.) uses
 // 10 FF F1 03 / F1 45. The job path must never mix the two pairs.
 const DEVICES = {
-  fichero6181: { label: 'FICHERO_6181 (A4, 1616 dots)', width: 1616, rowBytes: 202, dpi: 203, namePrefix: 'FICHERO_6181',
+  fichero6181: { label: 'FICHERO_6181 (A4, 1648 dots)', width: 1648, rowBytes: 206, dpi: 203, namePrefix: 'FICHERO_6181',
                  enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
   crafts4777:  { label: 'CRAFTS&CO|4777 (384 dots)', width: 384, rowBytes: 48, dpi: 200, namePrefix: 'CRAFTS&CO',
                  enable: [0x10, 0xFF, 0xFE, 0x01], stop: [0x10, 0xFF, 0xFE, 0x45] },
@@ -651,7 +652,7 @@ $('bMarkLast').onclick = () => sendShow('mark-last', CMD.markLast, { noReply: tr
 $('bPosition').onclick = () => sendShow('position', CMD.position, { noReply: true });
 $('bPlatform').onclick = () => sendShow('platform', CMD.platform, { noReply: true });
 $('bRecovery').onclick = () => {
-  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this did NOT clear the 0xB9 latch; a power cycle was needed afterwards. Continue?')) return;
+  if (!confirm('Send 10 FF 04 (recovery)? On the 6181 this replies OK but does NOT recover an over-width lock-up (only a battery/watchdog reset does). Continue?')) return;
   sendShow('recovery', CMD.recovery, { noReply: true });
 };
 $('bHex').onclick = async () => {

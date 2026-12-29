@@ -82,5 +82,9 @@ answers with an unexpected type.
   it would allow dumping the running firmware directly. Only discoverable by fuzzing types
   in update mode (danger: could erase flash — do NOT fuzz type 3/4/6/7 payloads on the
   real device).
-- Does `10 FF FF <rand>` echo the rand back? Unverified.
+- Does `10 FF FF <rand>` echo the rand back? Unverified. (Note: outside update mode this
+  same `10 FF FF nn` prefix is the **diagnostic challenge**, whose reply is a live-verified
+  nibble transform — `(((nn>>4)|(nn&15))<<4) | ((nn>>4)&(nn&15))` — not an echo; see
+  `PRINTER-COMMAND-DICTIONARY.md` § 8 and `AUDIT-2026-12-29.md` § 1.6. The two are
+  context-dependent and must not be conflated.)
 - What does the type-2 response payload carry (bootloader version?)

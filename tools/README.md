@@ -19,7 +19,7 @@ python3 verify_ble.py --scan                       # list nearby BLE devices
 python3 verify_ble.py --name "CRAFTS&CO|4777_BLE"  # 4777
 python3 verify_ble.py --name "FICHERO_6181_BLE"        # 6181 (advert name confirmed)
 python3 verify_ble.py --name AA:BB:CC:DD:EE:FF --device 4777
-python3 verify_ble.py --name "FICHERO_6181_BLE" --width 1648   # 216 mm paper (else 1616)
+python3 verify_ble.py --name "FICHERO_6181_BLE" --width 1648   # 1648 = 216 mm (real head; safe max)
 ```
 
 Dry-run (no BLE, just build and print the bytes):
@@ -40,7 +40,8 @@ python3 verify_ble.py --dry-run --device 6181
 
 The printer wakes, prints a thin striped band (a 384×8-dot for 4777 / 1648×8-dot for 6181
 test raster), and stops. If it does, the framing + pacing + UUIDs in the doc are confirmed
-on hardware.
+on hardware. The 6181's real head is 1648 dots (216 mm); never send a wider raster (see
+`PROTOCOL-6181.md` § 2 HARD LIMIT).
 
 ### If it fails
 

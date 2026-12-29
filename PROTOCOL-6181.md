@@ -27,9 +27,15 @@
 | Height 148 mm | 1108 / 1692 | `HEIGHT_148_*` |
 | Height 355 mm | 2768 / 4152 | `HEIGHT_355_*` |
 
-> **Correction to earlier note:** the 6181 is *not* a fixed-206-byte device. It is 203/304 dpi and can
-> rasterize 210 mm (1616 dots) **or** 216 mm (1648 dots = the old "206 bytes/row" figure) paper. The
-> `supportMaxWidth = 206` figure seen in the community docs corresponds to the 216 mm raster at 200 dpi.
+> **Correction to earlier note:** the 6181 is *not* a fixed-206-byte device. The `A4DotSize` table
+> above lists the SDK's declared raster widths (1616 dots = the 210 mm A4 tier, 1648 = the 216 mm
+> letter tier); these are **SDK declarations, not the physical head**.
+>
+> **Head width, hardware-settled 2026-12-29:** the real head is **1648 dots (206 B/row, 216 mm)**.
+> A 1648-dot raster prints and acks `OK`; there is **no 210 mm head**. The `210 mm → 1678 dots`
+> figure (from the earlier `PRINT-SCALE-FIX.md` revision) is what locks the printer up — see the
+> HARD LIMIT box in § 2. `MAX_WIDTH_DOTS` must be 1648, and 1648 = 216 mm (not 210 mm). A raster
+> wider than 1648 dots causes a lock-up, not a clean rejection.
 
 ## Byte commands (seen from smali `array-data`)
 
@@ -245,6 +251,24 @@ which is why the 30-write full-page macro stalled after chunk 22.
 
 - Gray levels default list `[4, 8, 16]`.
 
+## Live probe 2026-12-29 — speed / recovery / diagnostic / mode / width / FC FF (zero paper)
+
+Run from the Mac over bleak (`probe_gaps.py`); closes several "static only" statuses above:
+
+| Command | Hex | Live result (6181, `V3.0.0_YC`) |
+|---|---|---|
+| Speed set | `10 FF C0 03` | ✅ replies `00 ff` (was 🔬 static) |
+| Recovery | `10 FF 04` | ✅ replies `OK` (was 🔬 static) |
+| Diagnostic | `10 FF FF nn` | ✅ replies the nibble transform exactly per firmware formula (`00→00`, `0f→f0`, `f0→f0`, `ff→ff`, `55→55`, `aa→aa`) |
+| Mode | `10 FF 30 27 nn` (nn 0..15) | ❌ **all silent, no reply** |
+| Width set | `10 FF 15 lo hi` (1616/1648/1678/1700) | ❌ **all silent, no reply** |
+| `FC FF` family (cover-open get/set, platform, vendor 30-lane) | `FC FF 00 …` framed | ❌ **no reply** on all |
+
+`10 FF 15` (width) and the `FC FF` framed path answer nothing → the bridge **cannot** read
+head width from the printer (width is a per-request render parameter), and `FC FF` is not a
+usable channel on this unit. The **one** previously-static command now hardware-confirmed is
+the diagnostic `10 FF FF nn` nibble transform.
+
 ## Status vs inference
 
 - `10 FF FE 01` / `10 FF FE 45` / `10 FF 10 03 nn` / `10 FF 84 nn` / `1F 80 xx yy`: **seen** (vendor smali).
@@ -293,10 +317,12 @@ Notes: `nRF Connect` writes default to write-with-response — for a big raster,
 - The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver
   (e.g. `JeanneD4RK/fichero-6181-cups-docker`) on arm64/amd64 Linux rather than a phone.
 
-## Status query `10 FF 40` and the status byte (seen 2026-12-22)
+## Status query `10 FF 40` and the status byte (seen 2026-12-22; **silent on the 6181 live 2026-12-29**)
 `BaseNormalDevice.printerStatusLuck(cb)` sends exactly `10 FF 40` (3 B) via `B3/c.e`
 (ReadDataCallback with `hanyin/d` pswitch 5 → `lambda$printerStatusLuck$6`) and decodes
-**reply byte[0] bitwise**:
+**reply byte[0] bitwise**. **Live note 2026-12-29:** on the 6181 firmware (`V3.0.0_YC`)
+`10 FF 40` returns **nothing** (silent), so the bit table below is **smali-derived only** —
+not a status channel that works on this unit:
 
 | bit | field |
 |---|---|
@@ -313,10 +339,13 @@ Notes: `nRF Connect` writes default to write-with-response — for a big raster,
 priority over the rest).
 
 Also seen: a **3-byte notification `02 B9 00` on FF03** (after re-enabling FF03
-notifications). Interpreted with the same bits: `0xB9` = isPrinting=1, isLackElec=1,
-isOverheat=1, isRecharge=1 — i.e. the printer believed it was mid-job, hot and on low
-battery. Once a `10 FF 40` was sent, FF03 changed to `01 03` (the idle/ready credit
-grant seen on 2026-12-20 after enable). So the printer can return to idle.
+notifications). **Correction (2026-12-29, live):** `02 B9 00` is the **MTU announcement**
+frame — `02 lo hi` = MTU = lo | (hi<<8) = `0x00B9` = **185** — *not* a status byte and
+*not* a latch (see `PROTOCOL-TRANSPORT.md` § 2 and `PRINTER-COMMAND-DICTIONARY.md` § 0 for
+the `02 lo hi` credit/MTU framing). The earlier reading of `0xB9` as
+isPrinting|isLackElec|isOverheat|isRecharge was a misread of the MTU frame. There is no
+`0xB9` "blocked latch"; the actual blocked state (from an over-width raster) is a full device
+lock-up recovered only by a battery/watchdog reset (~40 min), not by any command.
 
 ## Hardware verification — 2026-12-22 ❌ (regression: same job, no ink)
 Re-ran the **byte-exact 2026-12-20 job** (`fichero6181-single33.xml`, 17 writes, the
@@ -338,6 +367,14 @@ Other failed probes the same day (all fed paper, no ink):
   frame 81 → feed → stop, no ink, no `AA`
 
 ## Hardware verification — 2026-12-22 ✅ (power-cycle cleared the state)
+
+> **Superseded 2026-12-29:** the "`0xB9` latch" read below misidentified the MTU announcement
+> frame `02 B9 00` (MTU = 185) as a status byte. There is no `0xB9` status latch; see the
+> correction in § "Status query `10 FF 40`" above and `AUDIT-2026-12-29.md` § 1.4. The
+> *practical* conclusion — that an over-width/blocked device is only recovered by a
+> battery/watchdog reset, not by `10 FF 04` — stands and is re-confirmed by the 1678→1648
+> lock-up of 2026-12-29. Historical observations below are kept verbatim.
+
 After the failed probes above the printer was **power-cycled by the user**, then the
 same job was re-sent from the nRF macro list: **ink printed** (8-row `FF 00` comb,
 first ink since 2026-12-20). Nothing about the frame, chunking or command sequence
@@ -363,8 +400,9 @@ Evidence chain:
    Report it and tell the user to power-cycle the printer (~5 s off).
 3. The D11s reference (`PROTOCOL` doc supplied 2026-12-22) puts **bit6 = overheated**
    and says `0x00` = ready; our smali decode puts bit4 = overheat and gates on bit4 or
-   bit6. The two tables disagree on which bit carries overheat — treat *any* high byte
-   (bit4/bit5/bit6) as a blocker until a clean `0x00`/`0x03` is observed on hardware.
+   bit6. **Resolved by the smali re-read (§ "Smali re-read 2026-12-22" below):**
+   `isOverheat = bit4 || bit6` and the two tables agree **bit-for-bit** — there is no
+   disagreement. Treat a set overheat bit (4 or 6) as a blocker.
 4. `10 FF 04` is **not** a sufficient reset; it was sent and the state persisted.
    The D11s doc calls it factory-reset/reset — unverified on the 6181 (see the cross-audit
    [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md): the SDK name is

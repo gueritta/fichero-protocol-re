@@ -35,9 +35,12 @@ are the only status signal that works when `10 FF 40` is silent. Also: the `AA` 
 arrive **after** a 15 s wait (observed 1 s late on a 380 KB frame) — do not treat a timeout
 as a rejection.
 
-**Note:** `10 FF 40` status is not queried by any community driver. It should be read at
-least once per connection; `0xB9` is a latch cleared only by a **power cycle**, not by
-`10 FF 04`, and it presents exactly like "battery shows, paper feeds, zero ink".
+**Note:** `10 FF 40` status is not queried by any community driver, and on the 6181 firmware
+(`V3.0.0_YC`) it is **silent** (returns nothing — live 2026-12-29). The earlier "`0xB9` latch"
+reading was the **MTU announcement** `02 B9 00` (MTU 185), not a status byte — there is no
+`0xB9` status latch. The blocked-device failure it described ("battery shows, paper feeds,
+zero ink") is instead the **over-width lock-up** (a raster >1648 dots), recovered only by a
+battery/watchdog reset, not by `10 FF 04` (which actually replies `OK`).
 
 ## P0 — BLOCKER: credit flow control (FF03) is not implemented anywhere
 
@@ -75,10 +78,10 @@ hardware-verified by 0xMH on the D11s, which shares that base class:
 - set density `10 FF 10 00 nn` (`setDensityLuck`) / get `10 FF 11` (`getDensityLuck`)
 - set speed  `10 FF C0 nn` (`setSpeedLuck`) / get `10 FF 20 A0` (`getSpeedLuck`)
 
-See [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md). Still worth one 6181
-on-wire probe to confirm the 6181 firmware accepts them (low risk, same class). The
-TiMini candidates `1F 11 <marker>` / `1D 47 59 gg` stay unverified and are **not** the
-SDK's own density/speed path.
+See [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md). **Confirmed live on the
+6181 2026-12-29:** `10 FF C0 03` (speed set) replies `00 ff`; density get/set already
+live-verified (0–5). The TiMini candidates `1F 11 <marker>` / `1D 47 59 gg` stay unverified and
+are **not** the SDK's own density/speed path.
 
 ## P2 — unverified, low priority
 
@@ -96,7 +99,8 @@ SDK's own density/speed path.
 - Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
   select (flashSel + start/end). Unresolved; keep the no-fuzz warning.
 - `10 FF 04` label — SDK name `setRecoveryLuck`; 0xMH calls it "factory reset". Our 6181
-  test: it did NOT clear the 0xB9 latch (see PROTOCOL-6181.md). Treat as recovery, not reset.
+  test (2026-12-29): it **replies `OK`** and does not recover an over-width lock-up; it is a
+  recovery command, not a factory reset, and not a lock-up reset. Treat as recovery, not reset.
 - FCC cross-certification lead: Xiamen Deyin shares the register contact
   `986250419@qq.com` with Lujiang. Would confirm whether the two legal entities share
   hardware. Registry-only, no device test.

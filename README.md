@@ -16,7 +16,9 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [COMMUNITY-CHIARA-DP-L1S-AUDIT.md](COMMUNITY-CHIARA-DP-L1S-AUDIT.md) | Cross-audit of ChiaraCannolee/thermal-pocket-printer-basic (DP-L1S, Lujiang class): 18/18 claims byte-exact, harvested new base-class commands |
 | [VENDOR-PSDK-AIYIN-CROSSCHECK.md](VENDOR-PSDK-AIYIN-CROSSCHECK.md) | AiYin official PSDK command index (`iprtapp.com/psdk`) vs our table: byte-exact confirmations, ~25 new commands, resolved mysteries |
 | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | **Open questions & test plan** — what to send next, in priority order |
+| [ISSUES.md](ISSUES.md) | Tracked open bugs / discrepancies (status legend: open / fixed / verified) |
 | [SESSION-2026-12-22.md](SESSION-2026-12-22.md) | Session log: hardware verifications, cross-checks, `ble-web/` first device test |
+| [AUDIT-2026-12-29.md](AUDIT-2026-12-29.md) | Three-phase audit: findings-vs-repo + repo self-consistency + the edits applied (Phase 1/2/3) |
 
 ## ⚠ Read this before writing a driver
 
