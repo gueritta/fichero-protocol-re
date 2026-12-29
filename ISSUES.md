@@ -9,10 +9,17 @@ Status legend: `open` (unresolved) · `fixed` (code changed, unverified on hardw
 
 ---
 
-## 1. Feed 80 dumps ~50 cm of paper instead of ~10 mm — `open` (bisected 2026-12-29)
+## 1. Feed 80 dumps ~50 cm of paper instead of ~10 mm — `open` (bisected 2026-12-29; **mitigated**: ESC K rewind exists)
 
 **Observed (2026-12-22):** tapping the Feed 80 button advanced **~50 cm** of paper.
 **Expected:** `1B 4A 50` = 80 dots @ 203 dpi ≈ **10 mm (1 cm)**.
+
+> **Mitigation 2026-12-29:** the dump is now recoverable — the 6181 has a working rewind,
+> **ESC/POS ESC K `1B 4B <dots>`** (~8 dots/mm, in the session envelope; see
+> `PROTOCOL-6181.md` § "Reverse feed — `1B 4B <dots>`"). Verified: 500/300/600 mm rewinds
+> all worked, and over-rewind recovers by feeding forward with `1B 4A <dots>`. So a dumped
+> Feed-80 can be rolled back from software instead of by hand. The **bug itself** (why the
+> feed sequence dumps) is still open; the root cause is a follow-up below.
 
 ### Bisect 2026-12-29 (`probe_feed80.py`) — the dump needs the COMBINATION, no single byte does it
 
