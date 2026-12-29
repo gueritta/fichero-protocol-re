@@ -9,10 +9,41 @@ Status legend: `open` (unresolved) · `fixed` (code changed, unverified on hardw
 
 ---
 
-## 1. Feed 80 dumps >50 cm of paper instead of ~10 mm — `open`
+## 1. Feed 80 dumps ~50 cm of paper instead of ~10 mm — `open` (bisected 2026-12-29)
 
-**Observed (2026-12-22):** tapping the Feed 80 button advanced **>50 cm** of paper.
+**Observed (2026-12-22):** tapping the Feed 80 button advanced **~50 cm** of paper.
 **Expected:** `1B 4A 50` = 80 dots @ 203 dpi ≈ **10 mm (1 cm)**.
+
+### Bisect 2026-12-29 (`probe_feed80.py`) — the dump needs the COMBINATION, no single byte does it
+
+Each command sent **alone** on a fresh connection, operator confirmed paper each time:
+
+| sent alone | paper moved? |
+|---|---|
+| `1D 0C` (position) | **no** |
+| `1B 4A 50` (feed 80) | **no** |
+| `10 FF FE 01` (enable) | **no** |
+| `10 FF FE 01` → `1D 0C` → `1B 4A 50` → `10 FF FE 45` (the button sequence) | **YES, ~50 cm** |
+
+⇒ **No single command feeds by itself; the full enable→position→feed→stop sequence
+reproduces the ~50 cm dump.** So hypotheses 1 (`0x50` is a form-feed) and 3 (enable
+feeds) are **not** true in isolation, and hypothesis 2 (`1D 0C` alone is a form-feed)
+is **excluded**. The dump is triggered by the *interaction* — most likely `1D 0C`
+(printerPositionLuck) doing a form-feed *once the job is enabled*, after which the
+`1B 4A 50` feed drives to the next page boundary (hypothesis 2's mechanism, but gated on
+the enable). Next probe to pin it: `enable → position` only (no feed/stop), and
+`enable → feed` only (no position), to see which pair is sufficient.
+
+**No software rewind on this unit (2026-12-29):** after the 50 cm dump, tried every
+candidate retract command — `10 FF 81 00/10/64/ff` (EBackLineDot, retract n dots, incl.
+repeated), `1F 11 00/10/50` (adjustPositionAuto) — **all no-ops**, no reply, paper did not
+move. So `10 FF 81` retract is **not functional on the 6181** (matches the earlier
+"retract not visually confirmed / status stays 00" note in the PSDK crosscheck). A
+>50 cm dump has to be rolled back by hand.
+
+**Side note — the 50 cm dump came out with the feed sequence in the *Studio app*, not
+`ble-web`:** this bisect used the raw bytes over bleak; it does not reproduce the app's
+behaviour difference. The fix targets the app's Feed button sequence.
 
 ### What the button now sends (fixed in `732b399`)
 
@@ -27,7 +58,10 @@ The button previously sent a bare `1B 4A 50` (which appeared to do nothing); the
 enable→position→feed→stop sequence now *does* advance paper, but the amount is ~50× larger
 than the operatand implies.
 
-### Hypotheses (unchosen)
+### Hypotheses (~2026-12-22, superseded by the 2026-12-29 bisect above)
+
+> Kept for the reasoning trail. The bisect showed no single byte feeds; the dump needs the
+> full enable→position→feed→stop sequence.
 
 The `0x50` operand is **not being interpreted as an 80-dot feed** on this device. In order
 of likelihood:
@@ -41,6 +75,11 @@ of likelihood:
 3. The enable is causing a re-home/continuous-feed on the 6181.
 
 ### Next step — differential probe (bisect which byte causes the 50 cm)
+
+> **Run 2026-12-29 (`probe_feed80.py`)** — see the bisect table above. Result: no single
+> byte feeds; the full sequence dumps. Items 1–4 below were the original plan; item 1
+> (bare `1B 4A 50`) and item 3 (bare `1D 0C`) both did nothing, item 4 (enable alone) did
+> nothing, and the whole sequence did.
 
 Send each variant and measure the actual output:
 

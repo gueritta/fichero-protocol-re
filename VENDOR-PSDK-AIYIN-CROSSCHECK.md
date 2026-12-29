@@ -92,7 +92,7 @@ log: `ble-web/session.log`). Baseline re-confirmed: the 11-getter sweep reproduc
 | `10 FF 30 12` EMac | `98 52 11 00 28 E8` **repeated twice** (12 bytes = MAC×2, matches the doubled MAC field in `10 FF 70` all-info) | ✅ works |
 | `10 FF 20 F9` ENN | `NN0000531` | ✅ works |
 | `10 FF 85` EGetPaperTypeQ3 | `01` | ✅ works |
-| `10 FF 81 10` EBackLineDot | status stays `00` (all clear) — paper retract not visually confirmed | ✅ accepted |
+| `10 FF 81 10` EBackLineDot | status stays `00` (all clear) — paper retract not visually confirmed | ✅ accepted (but **no-op**, see below) |
 | `1D 56 00` ECut | silent (no cutter on the A4 unit) | ⚠ no-op here |
 | `10 FF 30 10` EVersion | silent | ❌ not on this firmware |
 | `10 FF 30 11` EName | silent | ❌ not on this firmware (PeriPage-A6-firmware feature) |
@@ -107,6 +107,14 @@ Sending `10 FF 03` made the printer stop answering for ~10 s, then the device pu
 codes (`ERx`) asynchronously, distinct from the `FF nn` error replies in
 `AiYinUploadErrorCode`. On the A4 sheet unit the label-gap calibration the command drives
 has nothing to calibrate, so it faults and self-recovers. Treat `10 FF 03` as label-printer-only.
+
+### `10 FF 81 n` EBackLineDot is a no-op on the 6181 (live 2026-12-29)
+
+Retract was "accepted, not visually confirmed" on 2026-12-23. Follow-up 2026-12-29: after a
+~50 cm feed dump, tried `10 FF 81 00/10/64/ff` (incl. repeated) and `1F 11 00/10/50` — **no
+reply, paper did not move**. So `10 FF 81` retract is **not functional on this unit** (the
+command is accepted silently but does nothing). There is no software rewind; a dump has to be
+rolled back by hand.
 
 ## Closest A4 relatives in the community (for further cross-audits)
 
