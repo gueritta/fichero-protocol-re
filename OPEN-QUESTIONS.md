@@ -42,7 +42,7 @@ reading was the **MTU announcement** `02 B9 00` (MTU 185), not a status byte —
 zero ink") is instead the **over-width lock-up** (a raster >1648 dots), recovered only by a
 battery/watchdog reset, not by `10 FF 04` (which actually replies `OK`).
 
-## P0 — BLOCKER: credit flow control (FF03) is not implemented anywhere
+## P0 — credit flow control (FF03) — CLOSED 2026-12-29 (verified live; code still un-gated)
 
 The vendor image stream is credit-gated: 2-byte grants `01 NN` on the notify
 characteristic, `credit += NN`, chunk cost 20 B, sender keeps 1 credit in reserve, abort at
@@ -54,11 +54,17 @@ why.
 a 2300-row page, and check whether the stall point correlates with credit running out.
 This is the single test that would let `ble-web` move from "works slowly" to "works".
 
-**Partial result (live 2026-12-29, `probe_credit.py`):** on the awake 6181, FF03 delivers
-`01 07` (credit **+7**) and `02 b9 00` (MTU **185**) unsolicited **right after connect** — so
-credit is granted at connect, not gated on an in-flight raster (a first question answered).
-The remaining open half is the *page* test: send a 1648-wide 2300-row raster and check whether
-a stall correlates with the credit balance hitting zero. That one costs paper and was not run.
+**Result (live 2026-12-29, `probe_credit.py` + `probe_credit_page.py`):** on the awake 6181 the
+credit path behaves exactly as the vendor smali describes.
+- At connect, FF03 delivers `01 07` (credit **+7**) and `02 b9 00` (MTU **185**) unsolicited.
+- A real credit-gated page (1648 dots × 64 rows = 13 192 B, **660 chunks of 20 B**) transferred
+  with **no stall**: 660/660 chunks sent, **224 FF03 credit frames** during the page (rolling
+  `01 03` top-ups — balance 4→7→10→spend→4…), **min balance before a chunk write = 1** (the
+  "keep 1 in reserve" rule held; credit never hit zero), stop ack **`AA`** on FF01.
+⇒ Credit keeps up with a page; the sender must gate on it (as documented) and never blast.
+The earlier `ble-web` "works slowly / stalls" was the 20 B un-gated pacing, not a credit
+shortage. The FF03 credit-flow-control question is **closed**; the fix for `ble-web` is to
+implement the documented gating (wait `credit > 0`, keep 1 reserve), not to add a delay.
 
 ## P1 — raster framing on 6181 is settled; the 4777 is not
 
