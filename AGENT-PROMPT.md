@@ -45,7 +45,7 @@ Crafts&Co 4777 mini and the AiYin bootloader, but **no hardware for those here**
 | 6181 protocol details/evidence | `PROTOCOL-6181.md` (long — the dated "Hardware verification 2026-12-2x" sections are historical evidence; skim unless you need the exact run) |
 | 4777 mini printer | `PROTOCOL-4777.md` |
 | BLE transport/pacing/framing | `PROTOCOL-TRANSPORT.md` |
-| Bootloader/OTA | `PROTOCOL-BOOTLOADER.md` |
+| Bootloader/OTA | `PROTOCOL-BOOTLOADER.md` (wire spec) + `FIRMWARE-RESEARCH.md` (chip/firmware/vendor-SDK research index) |
 | What is still open | `OPEN-QUESTIONS.md` (P0/P1/P2 plan) + `ISSUES.md` (open bugs, Feed-80 status) |
 | Cross-checking a community repo | `COMMUNITY-*.md` + `VENDOR-PSDK-AIYIN-CROSSCHECK.md` (facts only, `file:line` anchors — licence rule) |
 | Web UI / browser driver | `ble-web/` (`protocol.js` = 1:1 command table, `index.html` app, `dist.html` built; `python3 build.py` rebuilds) |

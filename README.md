@@ -13,6 +13,7 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [PRINTER-COMMAND-DICTIONARY.md](PRINTER-COMMAND-DICTIONARY.md) | **Authoritative command subset dictionary** — transport/GATT, job choreography, every verified command with live results, probe tooling |
 | [PROTOCOL-6181.md](PROTOCOL-6181.md) | Crafts&Co / Fichero A4 `FICHERO_6181` (AiYin family) — command set, geometry, flow control, hardware verification, rewind + panic paths |
 | [PROTOCOL-BOOTLOADER.md](PROTOCOL-BOOTLOADER.md) | AiYin bootloader / OTA: update-mode entry, 1B 10 frames, flash commands, vendor endpoints |
+| [FIRMWARE-RESEARCH.md](FIRMWARE-RESEARCH.md) | **Firmware / bootloader / chip research index** — YC3122, USB identities, ROM API + download-flag block, vendor SDKs (16xx OTA, `e` tool, 2nd-gen BLE protocol), what is settled vs open |
 | [PROTOCOL-4777.md](PROTOCOL-4777.md) | Crafts&Co Mini Pocket Printer, model 4777 |
 | [PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md) | BLE transport: GATT layout, write pacing, notify characteristics |
 | [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) | Cross-check against TiMini-Print and other community implementations |

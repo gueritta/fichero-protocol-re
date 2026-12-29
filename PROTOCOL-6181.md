@@ -676,7 +676,7 @@ D11s by 0xMH). Full claim-by-claim table:
 | model | `10 FF 20 F0` | printerModelLuck |
 | firmware | `10 FF 20 F1` | printerVersionLuck |
 | serial | `10 FF 20 F2` | printerSNLuck |
-| boot version | `10 FF 20 EF` | getDeviceBoot |
+| boot version | `10 FF 20 EF` → **live 2026-12-29 (USB): `V1.00`** | getDeviceBoot |
 | battery | `10 FF 50 F1` → reply `[status, percent]` | getBatteryLuck |
 | status | `10 FF 40` | printerStatusLuck |
 | get density | `10 FF 11` | getDensityLuck |
