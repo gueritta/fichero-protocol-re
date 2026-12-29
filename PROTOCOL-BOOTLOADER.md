@@ -85,6 +85,6 @@ answers with an unexpected type.
 - Does `10 FF FF <rand>` echo the rand back? Unverified. (Note: outside update mode this
   same `10 FF FF nn` prefix is the **diagnostic challenge**, whose reply is a live-verified
   nibble transform — `(((nn>>4)|(nn&15))<<4) | ((nn>>4)&(nn&15))` — not an echo; see
-  `PRINTER-COMMAND-DICTIONARY.md` § 8 and `AUDIT-2026-12-29.md` § 1.6. The two are
+  `PRINTER-COMMAND-DICTIONARY.md` § 8 and `sessions/AUDIT-2026-12-29.md` § 1.6. The two are
   context-dependent and must not be conflated.)
 - What does the type-2 response payload carry (bootloader version?)

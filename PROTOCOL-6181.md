@@ -400,7 +400,7 @@ Other failed probes the same day (all fed paper, no ink):
 
 > **Superseded 2026-12-29:** the "`0xB9` latch" read below misidentified the MTU announcement
 > frame `02 B9 00` (MTU = 185) as a status byte. There is no `0xB9` status latch; see the
-> correction in § "Status query `10 FF 40`" above and `AUDIT-2026-12-29.md` § 1.4. The
+> correction in § "Status query `10 FF 40`" above and `sessions/AUDIT-2026-12-29.md` § 1.4. The
 > *practical* conclusion — that an over-width/blocked device is only recovered by a
 > battery/watchdog reset, not by `10 FF 04` — stands and is re-confirmed by the 1678→1648
 > lock-up of 2026-12-29. Historical observations below are kept verbatim.
@@ -595,7 +595,7 @@ In the session envelope: `00 x12 (wakeup) -> 10 FF FE 01 (enable) -> 1B 4B <dots
 Live-confirmed: `1B 4B ff` (255 dots ≈ 32 mm) visibly rewound; 500/300/600 mm rewinds
 (16/10/19 × `1B 4B nn`) all worked; over-rewind recovers by feeding forward with
 `1B 4A <dots>` (same envelope). `10 FF 81 nn` (EBackLineDot) and `1F 11 nn` are **no-ops** on
-this unit. Scripts: `probe_rewind.py`, `probe_feedforward.py`.
+this unit. Scripts: `probes/probe_rewind.py`, `probes/probe_feedforward.py`.
 
 ### Reverse feed — `1D 0C`, and it is NOT a reverse feed **[seen]**
 ```
@@ -720,25 +720,12 @@ takes — it sends `enable → bitmap → (ack) → position → 80-dot feed →
 
 ### Still open
 
+(Open items live in `OPEN-QUESTIONS.md` — this is only the 6181-specific residue.)
 
-
-- `1D 0C` (position/feed) vs `1B 4A 50` end-of-job feed — **resolved 2026-12-22 (0xMH audit)**:
-  both exist; `1D 0C` is the job-end position command, `1B 4A 50` the end-of-job dot feed.
-- `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper type — **resolved 2026-12-22 (0xMH audit)**:
-  per subclass. D11s = `10 FF 84 nn` (`AiYinNormalDevice.setLabelPaper`); 6181 A4 =
-  `10 FF 10 03 nn` (A40a). Both are in the SDK.
-- `10 0C` feed — claimed by the 0xMH D11s doc but **not present anywhere in the SDK smali**.
-  Unverified candidate; probe on the 6181 before documenting.
-- Commands named by TiMini-Print but **not** found in `com.lj.fichero` smali:
-  - the enable/finalize pair `10 FF F1 03` / `10 FF F1 45`: **expected** - that pair belongs to
-    the `LuckP_D1X_` / `DP_L1S` / `DP_D1` / DingDang class, not to `AiYin*` (see the
-    per-device-class table). Do NOT 'fix' the 6181 to F1: it would break the 6181 exactly as
-    FE breaks a DP-L1S.
-  - still genuinely unverified on this device: gray raster `1D 47 59 gg`. The `1F 11` "adjust"
-    and "reverse feed" items are resolved: `1F 11 nn` = `adjustPositionAuto` (label auto-adjust,
-    **[seen]**; called with 0x50 at job end). Page markers are now resolved: `1B BB CC/BB/AA` =
-    setMarkPrintFirst/Last/NotLast (base class, **[seen]**). Grep the smali first. See
-    [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md).
-- TiMini-Print's BLE profile uses a flat **50 ms** delay between 20-byte writes; ours is
-  callback-paced with 0 ms. Both work; a driver that does not await the write callback should use
-  the 50 ms default.
+- `10 0C` feed — claimed by the 0xMH D11s doc, **not in the SDK smali**; probe candidate.
+- Gray raster `1D 47 59 gg` — named by TiMini-Print, not found in `com.lj.fichero` smali;
+  unverified on the 6181. See [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md).
+- The `10 FF F1 03/45` pair is **not** an 6181 bug: it belongs to the `LuckP_D1X_`/DP_*/DingDang
+  class (per-device-class table above); do NOT 'fix' the 6181 to F1.
+- TiMini-Print paces BLE writes with a flat **50 ms** delay; ours is callback-paced 0 ms. Both
+  work; a driver that does not await the write callback should use the 50 ms default.

@@ -3,11 +3,15 @@
 Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer family
 (`com.lj.fichero`, `com.luckprinter.sdk_new`).
 
+> **New here?** Start with [AGENT-PROMPT.md](AGENT-PROMPT.md) — a compact bootstrap with the
+> settled facts, safety rules, and a read-this-for-that map. It saves reading the whole repo.
+
 ## Documents
 
 | File | Contents |
 |---|---|
-| [PROTOCOL-6181.md](PROTOCOL-6181.md) | Crafts&Co / Fichero A4 `FICHERO_6181` (AiYin family) — command set, geometry, flow control, hardware verification |
+| [PRINTER-COMMAND-DICTIONARY.md](PRINTER-COMMAND-DICTIONARY.md) | **Authoritative command subset dictionary** — transport/GATT, job choreography, every verified command with live results, probe tooling |
+| [PROTOCOL-6181.md](PROTOCOL-6181.md) | Crafts&Co / Fichero A4 `FICHERO_6181` (AiYin family) — command set, geometry, flow control, hardware verification, rewind + panic paths |
 | [PROTOCOL-BOOTLOADER.md](PROTOCOL-BOOTLOADER.md) | AiYin bootloader / OTA: update-mode entry, 1B 10 frames, flash commands, vendor endpoints |
 | [PROTOCOL-4777.md](PROTOCOL-4777.md) | Crafts&Co Mini Pocket Printer, model 4777 |
 | [PROTOCOL-TRANSPORT.md](PROTOCOL-TRANSPORT.md) | BLE transport: GATT layout, write pacing, notify characteristics |
@@ -17,8 +21,6 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [VENDOR-PSDK-AIYIN-CROSSCHECK.md](VENDOR-PSDK-AIYIN-CROSSCHECK.md) | AiYin official PSDK command index (`iprtapp.com/psdk`) vs our table: byte-exact confirmations, ~25 new commands, resolved mysteries |
 | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | **Open questions & test plan** — what to send next, in priority order |
 | [ISSUES.md](ISSUES.md) | Tracked open bugs / discrepancies (status legend: open / fixed / verified) |
-| [SESSION-2026-12-22.md](SESSION-2026-12-22.md) | Session log: hardware verifications, cross-checks, `ble-web/` first device test |
-| [AUDIT-2026-12-29.md](AUDIT-2026-12-29.md) | Three-phase audit: findings-vs-repo + repo self-consistency + the edits applied (Phase 1/2/3) |
 
 ## ⚠ Read this before writing a driver
 
@@ -33,7 +35,18 @@ silent — the printer accepts the bytes, feeds paper, and never inks.
 Full table and evidence: [PROTOCOL-6181.md](PROTOCOL-6181.md) § "Enable / stop print job —
 PER DEVICE CLASS".
 
+Also before sending any raster: the 6181 head is **1648 dots (216 mm)** — a wider raster
+locks the printer up (~40 min self-recover). See the HARD LIMIT box in
+[PRINTER-COMMAND-DICTIONARY.md](PRINTER-COMMAND-DICTIONARY.md) §2.
+
 ## Tools
 
 - `ble-web/` — browser BLE print interface (Web Bluetooth, single file, `protocol.js`)
 - `tools/verify_ble.py` — verification helper
+- `probes/` — hardware probe scripts (zero-paper sweeps, credit log, ink test, rewind,
+  panic/abort). See the table in `PRINTER-COMMAND-DICTIONARY.md` §13.
+
+## Archive
+
+- [`sessions/`](sessions/) — dated session logs + the 2026-12-29 audit (point-in-time
+  artifacts; the living docs above supersede them)

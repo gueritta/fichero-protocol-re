@@ -39,7 +39,7 @@ export const CMD = {
 
   // setRecoveryLuck — deliberately labelled "recovery", NOT factory reset:
   // on the 6181 it replies `OK` but does NOT recover an over-width lock-up (only a
-  // battery/watchdog reset does). See PROTOCOL-6181.md + AUDIT-2026-12-29.md § 1.4.
+  // battery/watchdog reset does). See PROTOCOL-6181.md + sessions/AUDIT-2026-12-29.md § 1.4.
   recovery: [0x10, 0xFF, 0x04],
 
   setWidth: (n) => [0x10, 0xFF, 0x15, n & 0xff, (n >> 8) & 0xff], // printerSetWidth — LITTLE-endian (lo,hi)

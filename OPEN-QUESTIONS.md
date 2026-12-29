@@ -59,7 +59,7 @@ why.
 a 2300-row page, and check whether the stall point correlates with credit running out.
 This is the single test that would let `ble-web` move from "works slowly" to "works".
 
-**Result (live 2026-12-29, `probe_credit.py` + `probe_credit_page.py`):** on the awake 6181 the
+**Result (live 2026-12-29, `probes/probe_credit.py` + `probes/probe_credit_page.py`):** on the awake 6181 the
 credit path behaves exactly as the vendor smali describes.
 - At connect, FF03 delivers `01 07` (credit **+7**) and `02 b9 00` (MTU **185**) unsolicited.
 - A real credit-gated page (1648 dots × 64 rows = 13 192 B, **660 chunks of 20 B**) transferred
