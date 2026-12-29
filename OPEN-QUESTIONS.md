@@ -100,6 +100,34 @@ See [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md). **Confirmed li
 live-verified (0–5). The TiMini candidates `1F 11 <marker>` / `1D 47 59 gg` stay unverified and
 are **not** the SDK's own density/speed path.
 
+## P2 — blocked on evidence we do not have (2026-12-29 outcomes)
+
+Two items were worked on 2026-12-29 and came back **negative for want of the evidence**, not
+closed. Neither is a test to run here; both need a source we cannot reach from the Mac.
+
+- **AiYin MetaPrint (`com.aiyin.metaprint`) OTA endpoint — still unknown.** The app exists
+  (APKPure v2.6.6, 2026-12-20; every build 1.8.3–2.6.6 is an **XAPK**, no plain APK) and its
+  backend is a real, separate host — `metaprint-api.iprtapp.com`, seen in the app's
+  privacy-policy URL on the Play listing — **not** the LuckJingle APIs. But no APK/XAPK
+  **bytes** are obtainable from this Mac: Cloudflare's bot challenge 403s the byte-serving
+  hosts (`d.apkpure.com`, `download.apkpure.com`) for `curl`, the built-in fetcher and the
+  remote Playwright host alike, and the `cf_clearance` cookie from the page zone does not
+  transfer to the separate CDN zone. No dex, no sha256, no endpoint grep; path guessing on
+  `metaprint-api.iprtapp.com` confirmed nothing (404/500 on every guess). Unblocks via: a
+  non-Cloudflare mirror, a headed browser *on the Mac*, the vendor's own distribution, or
+  `adb pull` from a phone with the app installed. Evidence:
+  `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §7 (the host) and §8 (T1: per-host
+  results, what unblocks it).
+
+- **`FF 10 a b c d` payload bytes — still undecoded; the D11 Pro image does not contain the
+  frame.** T3 disassembled `NN0000007_D11Pro_V2.3.4` and found the D11 Pro emits only a
+  **2-byte** `FF <state>` change report (state never `0x10`), and that its buffer-overrun
+  path is an internal congestion latch (`0x00021070`, hysteresis `0x4ccc`/`0x3999`) that is
+  never serialised onto the wire. The 6-byte report is an AiYin A4 / `Fichero6181`-family
+  frame, and we have no 6181 image. Unblocks via: a 6181/A4 firmware image to disassemble,
+  or a wire capture of a real `FF 10` while forcing an overrun on the 6181. Evidence:
+  `sessions/FF10-SEMANTICS-2026-12-29.md`; tracked as `ISSUES.md` §2 (T3 result).
+
 ## P2 — unverified, low priority
 
 - `1D 0C` vs `1B 4A 50` — **resolved 2026-12-22 (0xMH audit)**: both exist; `1D 0C` is the

@@ -54,6 +54,13 @@ Ordered sequence used for every print job (source: `webBleTransport.ts` `printPa
 | 3 | folder |
 | 4 | tattoo |
 
+> ✅ **Live sweep 2026-12-29 (`sessions/RE-RUN-2026-12-29-tier12.md`, tiers 1–2, zero paper):**
+> `10 FF 10 03 nn` accepted (silent, latched) for `00, 01, 02, 03, 04, 06`; `05` is accepted
+> but read-back reports `04` (aliased); `07..0F` and `FF` answer ASCII `ER` (`45 52`) and the
+> media type is unchanged. Read-back is `10 FF 85` → one byte = current type (`01` baseline).
+> New valid code beyond 1–4: **`06`**. `1F 80 01 <p2>` (base-class `doSetPaperType`) is a
+> **no-op** on the 6181 (all values silent, read-back unchanged).
+
 **Stop ack matching** (`completionOk` / `Printer.stop_ack`, ✅ refined): success = a frame whose
 first byte is `0xAA`, or the ASCII text `OK`. Must **tolerate interleaved `FB xx` status frames**
 (live capture: `fb 00 aa fb 02`). An `FF`-headed frame is an **error**, not success. The SDK
@@ -256,7 +263,7 @@ voltage/retract sensor readings.)
 | Family | Commands | Status |
 |---|---|---|
 | CRAFTS&CO\|4777 | enable/stop **`10 FF FE 01` / `10 FF FE 45`** (AiYin pair, per `PROTOCOL-4777.md` — `CRAFTS_CO_4777 extends LuckP_D1` → `BaseNormalDevice`), compressed raster `1D FE …` / `1F 10 …` (zlib) | ⚠️ different SDK family; not the `F1 03/45` (Lujiang/DingDang) pair |
-| Gap-stock (`10 FF 84 00`) | D11s only | ⚠️ do **not** add to 6181 path without hardware test |
+| Gap-stock (`10 FF 84 00` / `10 FF 84 02`) | D11s subclass — **but ✅ live 2026-12-29: the 6181 answers `OK` to both** (`sessions/RE-RUN-2026-12-29-tier12.md` 2.6/2.7); read-back `10 FF 85` → `02` after either | ⚠️ accepted, but feed/gap *effect* not yet exercised — tier 5 question |
 | `1D 0C` (GS FF) | D11s `label_rows` tail | ⚠️ 6181 uses `1B 4A 50`, never `1D 0C` |
 
 ---
@@ -289,14 +296,22 @@ The Studio's `printerClient.ts` is the single client that wraps both backends
 - ❌ **No reply on 6181** (live 2026-12-29): speed get `10 FF 20 A0`, width set `10 FF 15`
   (1616/1648/1678/1700 all silent), **mode `10 FF 30 27 nn` (nn 0..15 all silent)**,
   markers `1B BB CC/BB/AA`, **entire framed `FC FF` family** (cover-open, platform, vendor 30-lane).
+- ❌ **PSDK "new command" getters all absent on `V3.0.0_YC`** (live 2026-12-29, tiers 1–2
+  `sessions/RE-RUN-2026-12-29-tier12.md`): `10 FF 33 00`, `10 FF 31 01`, `10 FF 31 03`,
+  `10 FF 35 21`, `10 FF 35 12`, `10 FF 50 F0`, `10 FF 20 00`, `10 FF 74`, `1F B2 10` → all
+  NO-REPLY. `1F 80 01 <p2>` (generic paper type) → all NO-REPLY, no state change.
+  `10 FF 85` (`EGetPaperTypeQ3`) is the one getter that answers: `01`.
+- ✅ **Paper-type sweep (live 2026-12-29, zero paper):** `10 FF 10 03 nn` accepts
+  `00/01/02/03/04/06` silently (read-back = value); `05` → accepted but read-back `04`;
+  `07..0F` and `FF` → ASCII `ER`; `10 FF 84 00`/`02` → `OK` on the A4.
 - ✅ **Newly live-verified 2026-12-29:** speed set `10 FF C0 03` → `00 ff`; recovery `10 FF 04`
   → `OK`; diagnostic `10 FF FF nn` → nibble transform exactly per formula.
 - ✅ **Identity confirms no width field:** `10 FF 70` = `FICHERO_6181|<mac>|<mac>|V3.0.0_YC|<sn>|<batt>|20`
   and the individual queries — none carries a head-width value (battery 75–76% live, density reg `01`).
 - 🔬 **Still static only:** OTA error codes (`LJOtaErrorCode`), the `27` operand meaning of the
   mode command (no reply so unfalsifiable), `FC FF` reply decode.
-- ⚠️ **Not implemented / different family:** 4777 compressed raster, gap-stock `10 FF 84`,
-  `1D 0C`.
+- ⚠️ **Not implemented / different family:** 4777 compressed raster, `1D 0C`.
+  (Gap-stock `10 FF 84` moved out of this list — the 6181 answers `OK`, see §11.)
 
 ---
 

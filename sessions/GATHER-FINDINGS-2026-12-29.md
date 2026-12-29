@@ -124,3 +124,40 @@ Final corpus layout: `niim/` (`B31_2.26.bin`, `niimbot_fw.hexpat`, `tools_idx.ht
 Small samples (`corpus/d11pro/`, `corpus/niim/`) are mirrored in the repo — git `768289d`
 (`corpus/`); the docs updates land as git `a2d0b56` (`main`). The vendor clones stay
 node-local (not synced, not committed).
+
+---
+
+## 7. ADDENDUM (2026-12-29, T1 + T3, folded into the docs by T5) — two negative results, no new firmware
+
+Both follow-ups ended negative for missing evidence. Neither changes §2's bottom line: **no
+6181 image exists anywhere**, so nothing in the firmware area moved to "verified".
+
+- **T1 — AiYin MetaPrint APK/OTA path: BLOCKED, endpoint still unknown.** No APK/XAPK bytes
+  are obtainable from this Mac. Cloudflare's bot challenge 403s every byte-serving host
+  (`d.apkpure.com`, `download.apkpure.com`, and all mirrors) for `curl`, the built-in page
+  fetcher (empty body) and the remote Playwright host (fetch "Load failed", click produces no
+  file, and it is a Linux box that could not deliver bytes to the Mac anyway); APKPure also
+  no longer serves a plain APK for this app — all builds 1.8.3–2.6.6 are **XAPK** (180–225 MB
+  zips of split APKs). What *is* established: the app exists (v2.6.6, 2026-12-20, developer
+  Jiato) and its backend is `metaprint-api.iprtapp.com` — visible without the APK from the
+  privacy-policy URL on the Play listing, and **not** the LuckJingle APIs; the host is live,
+  but path guessing confirmed no firmware/OTA route (404/500). Unblocks via a non-Cloudflare
+  mirror, a headed browser on the Mac, the vendor's own distribution, or `adb pull` from a
+  phone. Full record: `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §7–§8.
+
+- **T3 — `FF 10 a b c d` payload semantics: cannot decode from the D11 Pro image; the image
+  has no such frame.** Static Capstone disassembly of `NN0000007_D11Pro_V2.3.4` (the corpus
+  `.bin`, sha256 `ddbeaec7…9cbb1`) shows the sole `FF xx` reporter (`0x01028784`) builds a
+  **2-byte** `FF <state>` change report and the state values it can pass never include
+  `0x10`; the code-side `ff 10` byte hits are all `bl …; pop {…,pc}` epilogues, and no data
+  or write sequence produces the pair. The buffer-overrun behaviour in this image is an
+  internal congestion latch (`0x00021070`, hysteresis `0x4ccc`/`0x3999`, set/cleared in the
+  receive-ring producer/consumer, read only by a deferred-reply drain) that never becomes a
+  wire frame. ⇒ the 6-byte overrun report belongs to the **AiYin A4 / `Fichero6181` family**,
+  whose image we lack. Full record: `sessions/FF10-SEMANTICS-2026-12-29.md`; `ISSUES.md` §2
+  carries the T3 result; `OPEN-QUESTIONS.md` P2 "blocked on evidence we do not have" holds
+  both T1 and T3.
+
+Missing evidence to close either: a **6181/A4 firmware image** (or a live `FF 10` wire capture
+under a forced overrun), and a fetchable metaprint APK/XAPK. Neither exists as of this
+addendum.
