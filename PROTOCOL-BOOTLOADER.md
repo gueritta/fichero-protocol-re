@@ -73,7 +73,13 @@ Notes:
 - `flashSel` is always 0 in this path — `startUpdate()` hardcodes `setFlashSel((byte) 0)`;
   no 6181 code path ever sets it to anything else.
 - The entry point is `updatePrinterLuck(File, UpdateListener)` (6181 via `AiYinA4Device`),
-  not two separate `$8`/`$2` entry points.
+  not two separate `$8`/`$2` entry points. Chain:
+  `AiYinA4Device.updatePrinterLuck(File, UpdateListener)` →
+  `AiyinFirmwareUpdater.doUpdateFirmware(File, UpdateListener)` → `UpdatePrinterESC`.
+  Evidence: `recovered/from-chat/older/sources/luckprinter/sdk_new/device/aiyin/AiYinA4Device.java`
+  (line 3 declares `updatePrinterLuck`, line 11 calls `doUpdateFirmware`) and
+  `AiyinFirmwareUpdater.java` (the `doUpdateFirmware` body constructs the
+  `UpdatePrinterESC` runner).
 - Error codes on the ESC path are only the ints 0/6/7/8/9 (type-3 fail 7, type-4 fail 8,
   mismatch 9, early fail 6); the `LJOtaErrorCode` MD5/SIZE/SIGNATURE set belongs to a
   different (BT-class) OTA path.
@@ -95,11 +101,15 @@ updaters are `normal/base/LJFirmwareUpdater`, `LJFirmwareEncryptUpdater` and
   it would allow dumping the running firmware directly. Only discoverable by fuzzing types
   in update mode (danger: could erase flash — do NOT fuzz type 3/4/6/7 payloads on the
   real device).
-- Does `10 FF FF <rand>` echo the rand back? Unverified. (Note: outside update mode this
-  same `10 FF FF nn` prefix is the **diagnostic challenge**, whose reply is a live-verified
-  nibble transform — `(((nn>>4)|(nn&15))<<4) | ((nn>>4)&(nn&15))` — not an echo; see
-  `PRINTER-COMMAND-DICTIONARY.md` § 8 and `sessions/AUDIT-2026-12-29.md` § 1.6. The two are
-  context-dependent and must not be conflated.)
+- Does `10 FF FF <rand>` echo the rand back? **ANSWERED: no** — the D11 Pro image audit
+  (`ref-aiyin-d11pro-2.3.4-firmware-audit.json`, "diagnostic challenge/reply") shows the
+  `10 FF FF nn` handler replies with the nibble fold
+  `(((nn>>4)|(nn&15))<<4) | ((nn>>4)&(nn&15))` — the same transform the live diagnostic
+  challenge returns in normal mode (`PRINTER-COMMAND-DICTIONARY.md` § 8,
+  `sessions/AUDIT-2026-12-29.md` § 1.6; `sessions/AUDIT-BOOTLOADER-2026-12-29.md` § 5.1).
+  Caveat: that evidence is from the D11 Pro image, not a 6181 image, but the APK updater
+  is the same one, so it is the best available prior. `Random().nextInt(255)` also means
+  the rand byte is never 0xFF.
 - What does the type-2 response payload carry (bootloader version?)
 
 ## Audit status
@@ -109,7 +119,11 @@ A line-by-line audit against the decompiled SDK is in
 `Package()` / `analyzePacket()` in Python and found correct; the 12 glue defects it reports
 (type-4 inner length, type-6 status byte, retry guard, handshake order, startAddress
 provenance, `flashSel` hardcoded 0, entry point, unauthenticated update channel) are
-incorporated above.
+incorporated above. Entry-point chain confirmed from the recovered sources:
+`AiYinA4Device.updatePrinterLuck(File, UpdateListener)` →
+`AiyinFirmwareUpdater.doUpdateFirmware(File, UpdateListener)` → `UpdatePrinterESC`
+(`recovered/from-chat/older/sources/luckprinter/sdk_new/device/aiyin/AiYinA4Device.java`
+lines 3/11; `AiyinFirmwareUpdater.java`).
 
 Nothing in this spec is hardware-verified in update mode: only two live facts exist
 (entry `10 FF E0 AA AA` -> re-enumeration `09e2:106d`; type-2 reply `PR:BOOT_MODE`).

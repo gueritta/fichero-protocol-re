@@ -40,4 +40,22 @@ See `PROTOCOL-6181.md` § "Reverse feed — `1B 4B <dots>`". Scripts: `probes/pr
 
 ---
 
+## 2. FF 10 discarding-data payload semantics unresolved (D11 Pro audit limitation) — `open`
+
+**Observed:** the printer's 6-byte `FF 10 a b c d` overrun report latches
+`markDiscardingData()` for 60 s on a non-zero payload and resets it on an all-zero one
+(`PROTOCOL-6181.md` "Consequences for a standalone driver"; `PRINTER-COMMAND-DICTIONARY.md`
+"Discarding data" row).
+
+**Unresolved:** what the four payload bytes actually encode (dropped-byte count? reason
+code?) is not established. The D11 Pro image audit lists it among its limitations —
+"FF 10 discarding-data payload semantics remain unresolved"
+(`ref-aiyin-d11pro-2.3.4-firmware-audit.json`) — and the 6181 path has not been probed
+for it.
+
+**To close:** capture real `FF 10` payloads on the 6181 while forcing an overrun, or
+extend the D11 Pro `10 FF`-dispatch disassembly to the `FF 10` handler.
+
+---
+
 <!-- append new issues above this line -->

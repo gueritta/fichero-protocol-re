@@ -27,7 +27,7 @@
 | `audit-fichero-protocol-re.md` (336 lines), `audit-findings-retest.md` (165), `verify-fichero-protocol-re-claims.md` (293) | ✅ | ✅ |
 | `/tmp/niim/B31_2.26.bin` (125 364 B, NIIMBOT) + `niimbot_fw.hexpat` | ✅ **volatile** | ✗ |
 | `/tmp/fwsrc/a42/` (driver compare payloads) | ✅ **volatile** | ✗ |
-| `/tmp/rt-bsp`, `/tmp/yichip16xx`, `/tmp/usedl*`, D11 Pro `.bin` | ✗ **gone** | ✗ |
+| `firmware-corpus/` — node-local, Mac: `rt-bsp/`, `yichip16xx/` (re-fetched clones), `d11pro/`, `niim/`, `a42/` | ✅ **persisted 2026-12-29 (later)** | ✗ (node-local only) |
 | `/sdcard/rea/` — raw BLE captures `app_to_printer.bin`, `printer_to_app.bin`, `jadx-out/`, `Fichero_driver_linux/` | ✗ | ✅ phone-only |
 | `/sdcard/Documents/back_operit/` — 12.4 GB chat/backup archives (`operit-chats-*.sqlite*`, `operit-snapshot-*.opsnapshot`, rescue zip) | ✗ | ✅ phone-only |
 | `/sdcard/Documents/rea-reverse-engineer-anything/` (REA skill source, 94 KB) | ✗ (Mac has `leanrea`) | ✅ phone-only |
@@ -44,8 +44,10 @@ Node identity: Mac `core-1798182353567-92afc272e040454a9198d66a2980b059`
   records every channel negative (LuckJingle `public/firmware` + `check2` with the real
   serial, swagger, fichero.eu media, GitHub, web). Re-polling `check2` is the only live channel.
 - **The only downloaded firmware bytes are other devices'**: NIIMBOT `B31_2.26.bin`
-  (study-only, `/tmp/niim/`) and the official AiYin `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
-  (107 032 B, D11 Pro, **gone from disk**; audit JSON survives).
+  (study-only) and the official AiYin `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
+  (107 032 B, D11 Pro). Both are now persisted in the node-local `firmware-corpus/`;
+  the D11 Pro `.bin` was re-fetched with its sha256 verified against the recorded audit
+  hash (`ddbeaec7…`).
 - **Chip-level picture is static**: YC3122 BSP docs, ROM API (`rom_api.h`), the
   `0x01000120` download-flag block (`enc_write_download_flag`, OTP-keyed QAES), the
   FAL partition table (POS reference design, **not** this printer), SVD `DEBUG_EN`/`ROM_SW`
@@ -90,7 +92,20 @@ that would hang an implementer and remain open".
 ## 5. Next actions (not done)
 
 1. Apply the 12 bootloader-audit corrections to `PROTOCOL-BOOTLOADER.md`.
-2. Persist the volatile `/tmp` artifacts (`/tmp/niim/B31_2.26.bin`, `/tmp/fwsrc/a42/`) into
-   `downloads/` and fix the `/tmp/...` paths cited in `FIRMWARE-RESEARCH.md`
-   (`:70, :218, :255, :368, :369`) — the referenced clones are already gone.
+2. ~~Persist the volatile `/tmp` artifacts…~~ **DONE (2026-12-29, later):** the corpus is
+   persisted node-locally as `firmware-corpus/` (`rt-bsp/`, `yichip16xx/` re-fetched;
+   `d11pro/`, `niim/`, `a42/` moved out of `/tmp`; D11 Pro sha256 verified), and
+   `FIRMWARE-RESEARCH.md` now cites `firmware-corpus/…` instead of `/tmp/…`.
 3. Optionally copy `/sdcard/rea/` captures and the REA skill source onto the Mac side.
+
+## 6. Update (2026-12-29, later same day) — corpus persisted node-locally
+
+§5 action 2 is done: the volatile `/tmp` set now lives on the Mac under
+`…/data/local_workspaces/thermalprint_REA/firmware-corpus/` (root spelled out in
+`FIRMWARE-RESEARCH.md` "Artifact locations"). The three artifacts that were **gone** were
+**re-fetched**: `rt-bsp` (sparse clone of `RT-Thread/rt-thread`, `bsp/yichip`),
+`yichip16xx` (clone of `Yichip-Microelectronics/16xx`), and the D11 Pro `.bin` + `.zip`
+(from the `help.aiyin.com` attachment), whose `.bin` sha256 `ddbeaec7…` matches the
+recorded audit hash. `niim/` and `a42/` were moved out of `/tmp` into the same corpus.
+Small samples (`corpus/d11pro/`, `corpus/niim/`) are mirrored in the repo; the vendor
+clones stay node-local (not synced, not committed).

@@ -65,9 +65,27 @@ flash frames ever sent**):
   (untried) exit.
 - Write path (types 3/4/6/7) is **never exercised** — see §8 safety.
 
+## Artifact locations
+
+Node-local firmware corpus root (Mac):
+`$HOME/Library/Application Support/Operit2/runtime/identities/identity-1798182335284-23a21762/data/local_workspaces/thermalprint_REA/firmware-corpus/`
+— abbreviated `firmware-corpus/` throughout this doc:
+
+| dir | contents |
+|---|---|
+| `firmware-corpus/rt-bsp/` | sparse clone of `RT-Thread/rt-thread` (sparse path `bsp/yichip`, `blob:none`, master) |
+| `firmware-corpus/yichip16xx/` | clone of `Yichip-Microelectronics/16xx` |
+| `firmware-corpus/d11pro/` | D11 Pro `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip` |
+| `firmware-corpus/niim/` | NIIMBOT `B31_2.26.bin` + `niimbot_fw.hexpat` |
+| `firmware-corpus/a42/` | A42 driver-compare report |
+
+The vendor clones (`rt-bsp`, `yichip16xx`) are large, so they live only in the node-local
+corpus (not synced to other nodes, not committed to git). Small samples are mirrored inside
+this repo under `corpus/` (D11 Pro `.bin`, NIIMBOT `.bin` + hexpat; see `corpus/README.md`).
+
 ## 4. The chip's own flash / boot mechanisms (vendor BSP)
 
-From the RT-Thread mainline BSP `bsp/yichip/yc3122-pos` (`/tmp/rt-bsp`, sparse clone).
+From the RT-Thread mainline BSP `bsp/yichip/yc3122-pos` (`firmware-corpus/rt-bsp`, sparse clone).
 
 ### ROM API (`libraries/core/rom_api.h`, YC3122_AB)
 
@@ -215,7 +233,7 @@ The prebuilt `libyc_qspi.a` (`yc_qspi.o`, Thumb, LLVM-objdump) refines §4's sum
 
 ### YC16xx SDK — the other USB-download dialect (not ours)
 
-From `Yichip-Microelectronics/16xx` (`/tmp/yichip16xx`), for reference only:
+From `Yichip-Microelectronics/16xx` (`firmware-corpus/yichip16xx`), for reference only:
 
 - `ota_boot/user/main.c`: at power-on reads a **flash flag byte** at `FLASH_OTA_FLAG_ADDR
   0x3a000` (`0xaa` → USB OTA, `0x55` → BLE OTA) or a **GPIO key held low 50 ms**
@@ -252,7 +270,7 @@ From `Yichip-Microelectronics/16xx` (`/tmp/yichip16xx`), for reference only:
 
 ## 5. The vendor SDK family — and why none of it is our bootloader
 
-### `Yichip-Microelectronics/16xx` (YC16xx SDK, `/tmp/yichip16xx`)
+### `Yichip-Microelectronics/16xx` (YC16xx SDK, `firmware-corpus/yichip16xx`)
 
 - **`SDK/ModuleDemo/OTA/ota_boot/user/main.c`** — vendor OTA bootloader source: reads a flash
   OTA flag, GPIO-held keys select BLE vs USB OTA, `OTA_Process` loop, `GoToApp()`.
@@ -343,7 +361,7 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | Whether the ROM USB-download wire protocol (for `BOOT_USB_DOWNLOAD_FLAG`) equals the keyboard HID `BA C0/C2` dialect | Unresolved; no public ROM-USB tool/protocol/VID:PID exists. If it did match, the 6181 bootloader identity `09e2:106d` is a Printer-class device (7/1/2), not HID (3) |
 | YC3123 "wide boot header" (32-bit block count at 8..11, sum 12..15, reply byte2=0x55) vs the 6181's `1B 10` frames | Pure hypothesis; never assumed. Closest published YC3122-family analogue |
 | ROM secure boot (RSA verify at download/startup) on this part | Public YC3121 datasheets state it exists; not verified on the 6181. `MSYSCTRL.DEBUG_EN` fused 0 in production per SVD |
-| Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | **Downloaded 2026-12-29** — 107 032-byte raw ARM image, entry 0x01020000, no header magic; format reference only, **not the 6181**; see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` |
+| Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | **Re-fetched 2026-12-29** into `firmware-corpus/d11pro/` (mirrored in repo `corpus/d11pro/`); sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1` **verified** against the recorded audit hash — 107 032-byte raw ARM image, entry 0x01020000, no header magic; format reference only, **not the 6181**; see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` |
 | Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none**: LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger has no firmware endpoint, fichero.eu media only drivers, GitHub/web nil. Re-poll `check2`/`public/firmware` is the only live channel |
 
 ## 8. Safety rules for anything firmware-related
@@ -365,8 +383,8 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 |---|---|
 | Live USB probes (`probes/probe_usb.py`, `probe_bootloader.py`, `probe_bootloader_usb.py`) | identities, boot version `V1.00`, `09e2:106d` re-enumeration, `PR:BOOT_MODE`, exit by power cycle |
 | `com.lj.fichero` APK smali `com.luckprinter.sdk_new/device/aiyin/firmupdate/` (`AiyinFirmwareUpdater`, `UpdatePrinterESC`, `DataAnalyzeESC`, `DataOperate`) | the `1B 10` frame layout, types 2/3/4/6/7, update flow, `LJOtaErrorCode`, download endpoints |
-| RT-Thread `bsp/yichip/yc3122-pos` (`/tmp/rt-bsp`): `rom_api.h`, `yc_qspi.h`, `libyc_qspi.a` (carved ELF), `fal_cfg.h`, `fal_flash_yc3122_port.c`, README | chip/flash model, ROM API addresses, download-flag block at `0x01000120`, FAL partitions |
-| `Yichip-Microelectronics/16xx` (`/tmp/yichip16xx`): `ota_boot/user/*`, `usb_ota.c`, `ota_ble.c`, `flash.h`, `DOC/OTA BLE通讯协议说明.pdf`, `SDK/util/tool/e`, `download.py`, `fast_download.rom`, `hid_ota_tool.exe` | vendor OTA architecture (HID `ABxCx`, 2nd-gen `0xBA`/`0xAB`), `e` ICE programmer, ICE download recipe, checksum-only design |
+| RT-Thread `bsp/yichip/yc3122-pos` (`firmware-corpus/rt-bsp`): `rom_api.h`, `yc_qspi.h`, `libyc_qspi.a` (carved ELF), `fal_cfg.h`, `fal_flash_yc3122_port.c`, README | chip/flash model, ROM API addresses, download-flag block at `0x01000120`, FAL partitions |
+| `Yichip-Microelectronics/16xx` (`firmware-corpus/yichip16xx`): `ota_boot/user/*`, `usb_ota.c`, `ota_ble.c`, `flash.h`, `DOC/OTA BLE通讯协议说明.pdf`, `SDK/util/tool/e`, `download.py`, `fast_download.rom`, `hid_ota_tool.exe` | vendor OTA architecture (HID `ABxCx`, 2nd-gen `0xBA`/`0xAB`), `e` ICE programmer, ICE download recipe, checksum-only design |
 | `zhiqiandeng/yc3122` (`downloads/yc3122-bsp`) | chip docs: PWR/LPM/GPIO-SWD/I2C/Crypt, ROM-boot FAQ, SWD pins 57–61 |
 | `InverseCubeSquared/yc3121-e210-label-printer-reversing`, `HorrorTroll/Yichip_YC3121` | sibling YC3121 printer: same SDK-default USB strings/serial, own command set, YXWL encrypted OTA note; YC3121 datasheets (91/82/98 pp): **secure BOOT with RSA verify at download/startup**, ROM BOOT UART on GPIO0/GPIO1, USB `0xf6000` |
 | `2kdjunior/Keyboard-firmware-flash` (`source/docs/YICHIP.md`) | YC3121 keyboard HID "usedl": `0x01000120` boot flag, blank→app / set→USB update, `7F 55 AA 55 AA` entry, `BA C0/C2` 64-B chunks + byte-sum, write base `0x01010200`, no read, plain ARM + secure-flash scramble |
