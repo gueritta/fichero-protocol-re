@@ -324,6 +324,7 @@ below); otherwise CoreBluetooth SIGABRTs the child process on TCC.
 | `probe_notify_diag.py` | **zero** | Notify diagnostics: prints FF01/FF03 characteristic properties, whether `start_notify` succeeds, and both write types for a model query — isolates a dead notify path. |
 | `probe_credit_page.py` | **~8 mm** | The credit-gated **page** test: sends a 1648-dot × 64-row raster in 20 B chunks with the documented credit gate (wait `credit > 0`, keep 1 reserve, abort at 30 s), logging every FF03 frame. Result 2026-12-29: no stall — 660/660 chunks, 224 FF03 frames, min balance 1, acks `AA`. |
 | `probe_panic.py` | **~12-25 mm** | Tests the panic/abort path: streams a real page, fires `STOP → wakeup → enable → STOP → model query` mid-stream (`--abort-after N`). Result 2026-12-29: commands accepted, printer answers again after ~2-3 s; ink cut near the abort point (operator "looks effective", not measured). **There is no cancel opcode** — STOP + session re-seat is the whole abort. |
+| `probe_align.py` | **~4 mm** | Raster placement test: a 1648-dot row with 64 black dots at the LEFT, then at the RIGHT. Result 2026-12-29: ink landed **~2 mm in from each paper border** → the 1648-dot raster is **centred** on the ~210 mm paper (not left-anchored). Sub-paper-width rasters can't be guaranteed edge-to-edge; zero-pad needs 1678 (lock-up width). |
 
 **Credit probe result (live 2026-12-29, awake 6181):** right after connect the FF03 channel
 delivers `01 07` (credit **+7**) and `02 b9 00` (MTU **185** — the "0xB9" that was once misread

@@ -36,6 +36,16 @@
 > figure (from the earlier `PRINT-SCALE-FIX.md` revision) is what locks the printer up — see the
 > HARD LIMIT box in § 2. `MAX_WIDTH_DOTS` must be 1648, and 1648 = 216 mm (not 210 mm). A raster
 > wider than 1648 dots causes a lock-up, not a clean rejection.
+>
+> ⚠ **Raster placement is NOT a fixed 1:1 from the head's left edge (visual test 2026-12-29).**
+> `probes/probe_align.py` printed a 1648-dot row with 64 black dots at the LEFT, then 64 at the
+> RIGHT: on paper the ink landed **~2 mm in from each paper border** — i.e. the 1648-dot raster
+> was **centred** on the ~210 mm paper ((1678−1648)/2 ≈ 15 dots ≈ 1.9 mm per side), not anchored
+> left. Earlier full-black 1648-dot bands printed with the uninked strip on *one* side and then
+> on the *other* with the paper NOT moved — so the placement is not stable between jobs (or the
+> leftover ~4 mm is distributed differently run to run). Consequence: a sub-paper-width raster
+> cannot be guaranteed edge-to-edge; zero-pad would need a raster as wide as the paper (1678)
+> — which is the width that locks the printer up. `probes/probe_align.py`.
 
 ## Byte commands (seen from smali `array-data`)
 
