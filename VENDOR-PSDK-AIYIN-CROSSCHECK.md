@@ -112,9 +112,13 @@ has nothing to calibrate, so it faults and self-recovers. Treat `10 FF 03` as la
 
 Retract was "accepted, not visually confirmed" on 2026-12-23. Follow-up 2026-12-29: after a
 ~50 cm feed dump, tried `10 FF 81 00/10/64/ff` (incl. repeated) and `1F 11 00/10/50` — **no
-reply, paper did not move**. So `10 FF 81` retract is **not functional on this unit** (the
-command is accepted silently but does nothing). There is no software rewind; a dump has to be
-rolled back by hand.
+reply, paper did not move**. So `10 FF 81` retract is **not functional on this unit**.
+
+**The FICHERO_6181 does have a working rewind**, but it is not this command: it is the
+ESC/POS **ESC K `1B 4B <dots>`** (~8 dots/mm), wrapped in the session envelope
+(`00x12 → 10 FF FE 01 → 1B 4B n → 10 FF FE 45`). Hardware-verified 2026-12-29 (255 dots ≈
+32 mm rewound; 500/300/600 mm rewinds all worked) — see `PROTOCOL-6181.md` § "Reverse feed —
+`1B 4B <dots>`". Over-rewind recovers by feeding forward with `1B 4A <dots>`.
 
 ## Closest A4 relatives in the community (for further cross-audits)
 

@@ -58,7 +58,10 @@ export const CMD = {
   // --- positioning / feed ---
   position: [0x1D, 0x0C],               // printerPositionLuck (head back to start)
   feed:     (dots = 0x50) => [0x1B, 0x4A, dots], // printLineDotsLuck
-  backFeed: (dots = 0x50) => [0x10, 0xFF, 0x81, dots], // EBackLineDot — retract n dots (vendor PSDK)
+  // ESC/POS ESC K — the real rewind (hardware-verified 2026-12-29, ~8 dots/mm). Needs the
+  // session envelope (wakeup -> enable -> 1B 4B n -> stop). 1B 4B ff = 255 dots ≈ 32 mm.
+  rewind:   (dots = 0x28) => [0x1B, 0x4B, dots], // ESC K n — retract n dots
+  backFeed: (dots = 0x50) => [0x10, 0xFF, 0x81, dots], // EBackLineDot — accepted but a NO-OP on 6181
   feedLines: (n = 1) => [0x1B, 0x64, n], // ELineRow — feed n lines
   align:    (n = 0) => [0x1B, 0x61, n],  // ELocation — alignment (0 left / 1 center / 2 right)
   init:     [0x1B, 0x40],                // EResetA — ESC/POS-style init

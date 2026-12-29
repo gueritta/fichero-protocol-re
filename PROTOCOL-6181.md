@@ -555,6 +555,18 @@ Sibling of model `10 FF 20 F0` and firmware `10 FF 20 F1`. Reply is read with
 `10 FF 70` (`printerInfoLuck`) is the pipe-delimited all-params command — a different, 3-byte
 command; its reply is `split("\\|")` into `PrinterAllParamData` (2 fields when short).
 
+### Reverse feed — `1B 4B <dots>` (ESC K) — the real rewind, **hardware-verified 2026-12-29**
+
+```
+1B 4B <dots>     ESC/POS ESC K — retract <dots> dots (~8 dots/mm @ 203 dpi; e.g. 1B 4B 28 = 5 mm)
+```
+
+In the session envelope: `00 x12 (wakeup) -> 10 FF FE 01 (enable) -> 1B 4B <dots> -> 10 FF FE 45 (stop)`.
+Live-confirmed: `1B 4B ff` (255 dots ≈ 32 mm) visibly rewound; 500/300/600 mm rewinds
+(16/10/19 × `1B 4B nn`) all worked; over-rewind recovers by feeding forward with
+`1B 4A <dots>` (same envelope). `10 FF 81 nn` (EBackLineDot) and `1F 11 nn` are **no-ops** on
+this unit. Scripts: `probe_rewind.py`, `probe_feedforward.py`.
+
 ### Reverse feed — `1D 0C`, and it is NOT a reverse feed **[seen]**
 ```
 printerPositionLuck()  ->  1D 0C      (2 B: 0x1D 0x0C)
@@ -572,8 +584,10 @@ printLineDotsLuck(0x50)        -> 1B 4A 50   (same opcode; overridden, delegates
 stopPrintJobLuck(cb)           -> 10 FF FE 45
 ```
 So the "back-feed walk" line in § Open questions is resolved: **no reverse feed exists in the
-6181 SDK**. `1F 11 nn` is `adjustPositionAuto` (label auto-adjust) — confirmed in smali
-2026-12-22 (Chiara DP-L1S audit); TiMini's `1F 11 11 nn` was a mislabel of `1F 11` + param.
+6181 SDK** (smali). The **firmware** does implement one though — `1B 4B <dots>` (ESC K), found
+by probe and hardware-verified 2026-12-29 (see the section above). `1F 11 nn` is
+`adjustPositionAuto` (label auto-adjust) — confirmed in smali 2026-12-22 (Chiara DP-L1S
+audit); TiMini's `1F 11 11 nn` was a mislabel of `1F 11` + param.
 
 ### `isOverheat` — bit 4, OR'd with bit 6 gate **[seen]**
 `lambda$printerStatusLuck$6` reads `byte[0]` once and shifts out each bit:

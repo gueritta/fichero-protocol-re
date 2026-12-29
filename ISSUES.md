@@ -34,12 +34,21 @@ is **excluded**. The dump is triggered by the *interaction* — most likely `1D 
 the enable). Next probe to pin it: `enable → position` only (no feed/stop), and
 `enable → feed` only (no position), to see which pair is sufficient.
 
-**No software rewind on this unit (2026-12-29):** after the 50 cm dump, tried every
-candidate retract command — `10 FF 81 00/10/64/ff` (EBackLineDot, retract n dots, incl.
-repeated), `1F 11 00/10/50` (adjustPositionAuto) — **all no-ops**, no reply, paper did not
-move. So `10 FF 81` retract is **not functional on the 6181** (matches the earlier
-"retract not visually confirmed / status stays 00" note in the PSDK crosscheck). A
->50 cm dump has to be rolled back by hand.
+**Software rewind DOES exist — `1B 4B <dots>` (ESC K) — 2026-12-29 (corrects the earlier "no rewind" note).**
+After the dump, `10 FF 81` (EBackLineDot) and `1F 11 nn` were tried and were **no-ops**. But
+**`1B 4B <dots>` (ESC/POS ESC K, ~8 dots/mm @ 203 dpi) works** — in the session envelope:
+
+```
+00 x12 (wakeup) -> 10 FF FE 01 (enable) -> 1B 4B <dots> -> 10 FF FE 45 (stop)
+```
+
+Verified live: `1B 4B ff` (255 dots ≈ 32 mm) visibly rewound; then `16 x 1B 4B` = 500 mm,
+300 mm, 600 mm rewinds all worked. Forward recovery also works: `1B 4A <dots>` in the same
+envelope (`1B 4A 50` = 80 dots ≈ 10 mm — note a *bare* `1B 4A 50` does nothing, the envelope
+is required, which is the same "needs the enable" behaviour as the dump). Over-rewind is
+**recoverable** by feeding forward. Scripts: `probe_rewind.py`, `probe_feedforward.py`.
+(After a long rewind the printer can be busy for a few seconds — a liveness check run
+immediately gave partial NO REPLY, then all 10 answered after a pause; not a fault.)
 
 **Side note — the 50 cm dump came out with the feed sequence in the *Studio app*, not
 `ble-web`:** this bisect used the raw bytes over bleak; it does not reproduce the app's
