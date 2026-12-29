@@ -25,10 +25,10 @@
 | `ref-aiyin-d11pro-2.3.4-firmware-audit.json` | ✅ ×3 | ✅ ×2 |
 | bootloader audit (`audit-protocol-bootloader.md`, 414 lines) | ✅ `recovered/from-chat/older/` | ✅ same |
 | `audit-fichero-protocol-re.md` (336 lines), `audit-findings-retest.md` (165), `verify-fichero-protocol-re-claims.md` (293) | ✅ | ✅ |
-| `/tmp/niim/B31_2.26.bin` (125 364 B, NIIMBOT) + `niimbot_fw.hexpat` | ✅ **volatile** | ✗ |
-| `/tmp/fwsrc/a42/` (driver compare payloads) | ✅ **volatile** | ✗ |
-| `firmware-corpus/` — node-local, Mac: `rt-bsp/`, `yichip16xx/` (re-fetched clones), `d11pro/`, `niim/`, `a42/` | ✅ **persisted 2026-12-29 (later)** | ✗ (node-local only) |
-| `/sdcard/rea/` — raw BLE captures `app_to_printer.bin`, `printer_to_app.bin`, `jadx-out/`, `Fichero_driver_linux/` | ✗ | ✅ phone-only |
+| `/tmp/niim/B31_2.26.bin` (125 364 B, NIIMBOT) + `niimbot_fw.hexpat` | ✅ **volatile** → moved 2026-12-29 into `firmware-corpus/niim/` | ✗ |
+| `/tmp/fwsrc/a42/` (driver compare payloads) | ✅ **volatile** → moved 2026-12-29 into `firmware-corpus/a42/` | ✗ |
+| `firmware-corpus/` — node-local, Mac (`MANIFEST.md` index): `niim/` (`B31_2.26.bin`, `niimbot_fw.hexpat`, `tools_idx.html`), `d11pro/` (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + zip), `a42/` (`REPORT-a42-driver-compare.md`), `rt-bsp/` (RT-Thread `bsp/yichip`, HEAD `a9d6e96`), `yichip16xx/` (16xx SDK, HEAD `68ce48a6`), `rea-captures/` | ✅ **persisted 2026-12-29 (later)** | ✗ (node-local only) |
+| `/sdcard/rea/` — raw BLE captures `app_to_printer.bin`, `printer_to_app.bin`, `jadx-out/`, `Fichero_driver_linux/` | ✅ captures mirrored 2026-12-29 (later) → `firmware-corpus/rea-captures/` | ✅ phone-only (source) |
 | `/sdcard/Documents/back_operit/` — 12.4 GB chat/backup archives (`operit-chats-*.sqlite*`, `operit-snapshot-*.opsnapshot`, rescue zip) | ✗ | ✅ phone-only |
 | `/sdcard/Documents/rea-reverse-engineer-anything/` (REA skill source, 94 KB) | ✗ (Mac has `leanrea`) | ✅ phone-only |
 | `fichero-protocol-re/.git` | ✅ | ✗ |
@@ -96,16 +96,31 @@ that would hang an implementer and remain open".
    persisted node-locally as `firmware-corpus/` (`rt-bsp/`, `yichip16xx/` re-fetched;
    `d11pro/`, `niim/`, `a42/` moved out of `/tmp`; D11 Pro sha256 verified), and
    `FIRMWARE-RESEARCH.md` now cites `firmware-corpus/…` instead of `/tmp/…`.
-3. Optionally copy `/sdcard/rea/` captures and the REA skill source onto the Mac side.
+3. ~~Optionally copy `/sdcard/rea/` captures and the REA skill source onto the Mac side.~~
+   **PARTLY DONE (2026-12-29, later):** the BLE captures (`app_to_printer.bin`,
+   `printer_to_app.bin`, `bt_transcript.txt`) were copied to
+   `firmware-corpus/rea-captures/`; the REA skill source remains phone-only.
 
 ## 6. Update (2026-12-29, later same day) — corpus persisted node-locally
 
 §5 action 2 is done: the volatile `/tmp` set now lives on the Mac under
 `…/data/local_workspaces/thermalprint_REA/firmware-corpus/` (root spelled out in
-`FIRMWARE-RESEARCH.md` "Artifact locations"). The three artifacts that were **gone** were
-**re-fetched**: `rt-bsp` (sparse clone of `RT-Thread/rt-thread`, `bsp/yichip`),
-`yichip16xx` (clone of `Yichip-Microelectronics/16xx`), and the D11 Pro `.bin` + `.zip`
-(from the `help.aiyin.com` attachment), whose `.bin` sha256 `ddbeaec7…` matches the
-recorded audit hash. `niim/` and `a42/` were moved out of `/tmp` into the same corpus.
-Small samples (`corpus/d11pro/`, `corpus/niim/`) are mirrored in the repo; the vendor
-clones stay node-local (not synced, not committed).
+`FIRMWARE-RESEARCH.md` "Artifact locations", indexed by `MANIFEST.md`). The three artifacts
+that were **gone** were **re-fetched**: `rt-bsp` (sparse clone of `RT-Thread/rt-thread`,
+`bsp/yichip`), `yichip16xx` (clone of `Yichip-Microelectronics/16xx`), and the D11 Pro
+`.bin` + `.zip` (from the `help.aiyin.com` attachment), whose `.bin` sha256
+`ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1` matches the recorded
+audit hash. `niim/` and `a42/` were moved out of `/tmp` into the same corpus; the phone's
+raw BLE captures were copied into `rea-captures/`.
+
+Final corpus layout: `niim/` (`B31_2.26.bin`, `niimbot_fw.hexpat`, `tools_idx.html`),
+`d11pro/` (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip`), `a42/`
+(`REPORT-a42-driver-compare.md`), `rt-bsp/` (RT-Thread `bsp/yichip`: `yc3122-pos`,
+`yc3121-pos`, `tools`; HEAD `a9d6e96c6416ca23053903005d96f7964caa4ee0`), `yichip16xx/`
+(Yichip-Microelectronics 16xx SDK; HEAD `68ce48a6171de86ec6b3e4b8f60b35a1f40d6e06`),
+`rea-captures/` (`app_to_printer.bin`, `printer_to_app.bin`, `bt_transcript.txt`),
+`MANIFEST.md`.
+
+Small samples (`corpus/d11pro/`, `corpus/niim/`) are mirrored in the repo — git `768289d`
+(`corpus/`); the docs updates land as git `a2d0b56` (`main`). The vendor clones stay
+node-local (not synced, not committed).

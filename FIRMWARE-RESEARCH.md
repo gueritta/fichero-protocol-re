@@ -69,19 +69,23 @@ flash frames ever sent**):
 
 Node-local firmware corpus root (Mac):
 `$HOME/Library/Application Support/Operit2/runtime/identities/identity-1798182335284-23a21762/data/local_workspaces/thermalprint_REA/firmware-corpus/`
-— abbreviated `firmware-corpus/` throughout this doc:
+— abbreviated `firmware-corpus/` throughout this doc; indexed by `firmware-corpus/MANIFEST.md`:
 
 | dir | contents |
 |---|---|
-| `firmware-corpus/rt-bsp/` | sparse clone of `RT-Thread/rt-thread` (sparse path `bsp/yichip`, `blob:none`, master) |
-| `firmware-corpus/yichip16xx/` | clone of `Yichip-Microelectronics/16xx` |
-| `firmware-corpus/d11pro/` | D11 Pro `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip` |
-| `firmware-corpus/niim/` | NIIMBOT `B31_2.26.bin` + `niimbot_fw.hexpat` |
-| `firmware-corpus/a42/` | A42 driver-compare report |
+| `firmware-corpus/niim/` | NIIMBOT `B31_2.26.bin` + `niimbot_fw.hexpat` + `tools_idx.html` |
+| `firmware-corpus/d11pro/` | D11 Pro `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip` — `.bin` sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1` (verified against the recorded audit hash) |
+| `firmware-corpus/a42/` | A42 driver-compare report (`REPORT-a42-driver-compare.md`) |
+| `firmware-corpus/rt-bsp/` | sparse clone of `RT-Thread/rt-thread` (sparse path `bsp/yichip`, `blob:none`, master) at HEAD `a9d6e96c6416ca23053903005d96f7964caa4ee0`: `yc3122-pos`, `yc3121-pos`, `tools` |
+| `firmware-corpus/yichip16xx/` | clone of `Yichip-Microelectronics/16xx` at HEAD `68ce48a6171de86ec6b3e4b8f60b35a1f40d6e06` |
+| `firmware-corpus/rea-captures/` | raw BLE captures copied from the phone's `/sdcard/rea/`: `app_to_printer.bin`, `printer_to_app.bin`, `bt_transcript.txt` |
+| `firmware-corpus/MANIFEST.md` | corpus index |
 
 The vendor clones (`rt-bsp`, `yichip16xx`) are large, so they live only in the node-local
 corpus (not synced to other nodes, not committed to git). Small samples are mirrored inside
-this repo under `corpus/` (D11 Pro `.bin`, NIIMBOT `.bin` + hexpat; see `corpus/README.md`).
+this repo under `corpus/` (NIIMBOT B31 + D11 Pro `.bin` + hexpat; see `corpus/README.md`).
+Git: `768289d` added the repo `corpus/` mirror; `a2d0b56` is the docs baseline before this
+update (`main`).
 
 ## 4. The chip's own flash / boot mechanisms (vendor BSP)
 
