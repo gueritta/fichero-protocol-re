@@ -4,10 +4,15 @@
 > send, what to expect, and what it would settle. Anything marked **BLOCKER** currently
 > causes shipped drivers to fail.
 
-## P0 — BLOCKER: enable/stop pair is per device class, not per brand
+## P0 — enable/stop pair is per device class, not per brand — rule + code
 
 **Status:** rule corrected (see `PROTOCOL-6181.md` § "Enable / stop print job — PER DEVICE
-CLASS"). Code not yet updated: `ble-web/protocol.js` still hard-codes the AiYin pair.
+CLASS"). **Code updated** in `9a8b957`: the `ble-web` job paths (`runJob`, the Feed button)
+now use `prof.enable`/`prof.stop` from `DEVICES[...]` — per-class, not the hard-coded AiYin
+pair. Only the PSDK **probe helpers** still use the bare `CMD.enable`/`CMD.stop` (diagnostic
+probes, not the shipped job path). What remains unverified is the *behaviour* on a non-AiYin
+class (a DP-L1S / `LuckP_D1X_` unit): the rule is smali-derived + community-anchored, but no
+such device has been through the ink test here.
 
 | class | enable | stop |
 |---|---|---|
