@@ -1,0 +1,69 @@
+# FIRMWARE-SOURCE-SEARCH — deep search for a FICHERO_6181 firmware source (2026-12-29)
+
+> **Question:** is there any public firmware image / source for the FICHERO_6181 (AiYin A4,
+> YICHIP YC3122-P) anywhere?
+> **Answer: no.** Every channel searched came back empty for the 6181. One official AiYin
+> *binary* was found — for a **different** model (D11 Pro) — and is now on disk for
+> format analysis. Nothing hardware-verified; all read-only HTTP/scans.
+
+## 1. Channels searched (all negative for 6181)
+
+| Channel | What was tried | Result |
+|---|---|---|
+| **LuckJingle firmware API** | `GET api.fichero.luckjingle.com/api/apis/public/firmware` with a fresh guest token (`tourist_login`), and `api.gj.luckjingle.com` mirror | HTTP 200 `{"msg":"success","code":200,"message":"success","status":200}` — **no `data`, no `media.files`, no URL**, for every selector tried: empty, A40, D11s, D11 Pro, FICHERO_5836, FICHERO_5622, FICHERO_6181, CraftA4, IP-801, `type=1`, `printerCategorys=2`, `model=9`, real `sn`/`bluetooth_name` (`D4132W352613109` / `FICHERO_6181_BLE`), `version=V3.0.0_YC`. Also `POST` → 405. |
+| **SDK check** | `POST https://api.gj.luckjingle.com/api/sdk/check2` form `sn, softwareVersion, mac, model, bluetoothname` | `{"success":true,"code":200,"result":"校验成功"}` — no firmware row, i.e. **up to date / nothing published** |
+| **Machine catalog** | `GET …/api/apis/printing/v1/machine` (fichero + gj hosts) | 14 / 25 machines listed; **FICHERO_6181 = id 9**, `types: ["FICHERO_6181"]`, `printerCategorys: 2`, size UUID `…`, sketch `50*15,50*30,50*40,50*50`; no firmware/media field |
+| **Swagger / api-docs** | `GET /v3/api-docs`, `/v2/api-docs`, `/swagger-resources` on both hosts | reachable (35 / 38 paths) but **no firmware/upgrade/model endpoint exposed**; only AI-chat + test-user routes (`/dev-api/…`) — nothing to download |
+| **Fichero.eu site** | `/wp-json/wp/v2/media?per_page=100` (74 items) + `/fr/6181-pilotes/`, `/en/6181-drivers/`, `/en/faq/`, all upload dirs | only **drivers** (`ShippingPrinter_3.1.4.500` Windows/macOS, `Linux.zip`), product images, the 6181 manual PDF. **No firmware .bin / .zip, no OTA section on the FAQ.** |
+| **GitHub code search** (`gh`, user gueritta) | `FICHERO_6181 firmware`, `FICHERO_6181`, `Fichero6181`, `V3.0.0_YC`, `6181 firmware aiyin`, `Aiyin firmware bin`, `aiyin ota firmware`, `LuckPrinter firmware`, `luckjingle firmware` | only protocol docs and our own repo. No firmware image. `0xMH/fichero-printer` has the `1B 10` write-up but **no firmware file**; its updater stub `firmwareUpgrade()` throws "not implemented". |
+| **Web search** (DDG lite) | `"FICHERO_6181" firmware`, `Fichero6181 firmware OR bin OR zip`, `Fichero 6181 firmware download`, `Fichero A4 6181 firmware mise à jour` | only driver pages / the Dilaaw desktop client. No firmware. |
+| **D11 Pro official page** | `help.aiyin.com` article 73000639530 → `https://help.aiyin.com/helpdesk/attachments/73121179351` | **downloaded** (61 405 B zip). See §2. |
+
+## 2. The one official AiYin binary we *did* get (D11 Pro — NOT the 6181)
+
+`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` → one `.bin`, **107 032 bytes**,
+sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`.
+
+- Raw ARM Thumb, little-endian; loads at **0x01020000** (consistent with the APK's
+  `UpdatePrinterESC` default start address; internal pointers like `0x0102e26d` at file
+  offset 0x100 agree).
+- Identity strings at file 0xc044: `V1.00\0  D11 Pro\0  2.3.4\0`; also `D110Ufw` at 0xc8bc
+  and the IEEE-1284 ID `MFG:AiYin ;CMD:XPP,XL;MDL:D11 Pro;CLS:PRINTER;DES…` at 0x1a1ba.
+- **No AiYin OTA container header** in this file: byte 0 is code (`49 48 00 47` = Thumb
+  `…`), **no `0x18` magic at offset 0** — the `FirmwareUpdater.svelte` "modern firmware
+  header 0x18 / version at 0x14–0x15" heuristic does **not** match this image. It is the
+  raw application image the `1B 10` flow writes at start 0x01020000.
+- Not encrypted/compressed; no signature block obvious at the end.
+- **Not the 6181** — must not be flashed. Use is: format reference of the AiYin `1B 10`
+  target image (what the 6181 bootloader would expect if a 6181 image ever appeared).
+
+## 3. What this proves about "how to catch a 6181 image"
+
+- The Fichero app's own check (`api.gj.luckjingle.com/api/sdk/check2` with our real
+  `sn/mac/model/bluetoothname/softwareVersion`) says **"校验成功"** = up to date, so the
+  vendor side currently has **nothing to serve** for this device. The `public/firmware`
+  endpoint returning a bare success envelope for every selector — including real SN — is
+  read as "no firmware row published" (as observed 2026-12-22), not a broken query: the
+  machine catalog still answers normally on the same token.
+- The API shape stays: a future 6181 OTA would appear as `data.media.files` from
+  `GET …/public/firmware` (see `PROTOCOL-BOOTLOADER.md` "Distribution chain").
+- Watch points if we want to catch one later: re-poll `check2` / `public/firmware` with
+  the real serial (both were exercised today and both were empty); the fichero.eu media
+  API (WordPress) lists every uploaded file and currently has no firmware.
+
+## 4. Artifacts (outside the repo, on the Mac)
+
+- `/tmp/fwsrc/fwdownload/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip`
+- `/tmp/fwsrc/machines.json` (fichero machine catalog), `token.txt` (guest token, ephemeral)
+- `/tmp/fwsrc/0xmh/` — clone of `0xMH/fichero-printer` (protocol write-up, no firmware)
+- earlier: `recovered/latest/sources/ref-aiyin-d11pro-2.3.4-firmware-audit.json` (D11 Pro
+  static audit from 2026-11-16: identity, 10 FF dispatch, diagnostic challenge, ring buffer)
+
+## 5. Open / next
+
+- No 6181 image, no 6181 source, no public `1B 10` bootloader.
+- If a 6181 `.bin` ever appears, the D11 Pro file gives the expected shape (raw ARM image
+  at 0x01020000, identity strings near the end, no header) — and the bootloader flow from
+  `PROTOCOL-BOOTLOADER.md` is the writer.
+- The LuckJingle `public/firmware` + `check2` re-poll is the only live channel that could
+  flip this answer; nothing else on the web currently carries it.

@@ -343,7 +343,8 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | Whether the ROM USB-download wire protocol (for `BOOT_USB_DOWNLOAD_FLAG`) equals the keyboard HID `BA C0/C2` dialect | Unresolved; no public ROM-USB tool/protocol/VID:PID exists. If it did match, the 6181 bootloader identity `09e2:106d` is a Printer-class device (7/1/2), not HID (3) |
 | YC3123 "wide boot header" (32-bit block count at 8..11, sum 12..15, reply byte2=0x55) vs the 6181's `1B 10` frames | Pure hypothesis; never assumed. Closest published YC3122-family analogue |
 | ROM secure boot (RSA verify at download/startup) on this part | Public YC3121 datasheets state it exists; not verified on the 6181. `MSYSCTRL.DEBUG_EN` fused 0 in production per SVD |
-| Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | Not downloaded; would be the first official binary container to dissect (see `sessions/USEDL-2026-12-29.md` §5) |
+| Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | **Downloaded 2026-12-29** — 107 032-byte raw ARM image, entry 0x01020000, no header magic; format reference only, **not the 6181**; see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` |
+| Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none**: LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger has no firmware endpoint, fichero.eu media only drivers, GitHub/web nil. Re-poll `check2`/`public/firmware` is the only live channel |
 
 ## 8. Safety rules for anything firmware-related
 
@@ -376,4 +377,5 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | `0xMH/fichero-printer` `docs/PROTOCOL.md` | public write-up of the 6181's `1B 10` frame set (`FICHERO_6181` = AiYin A4, LuckPrinter SDK); independent of our APK dig |
 | `com.lj.fichero` SDK audit (this session) | app surface: no `7F 55 AA 55 AA`, no `BA C0/C2`, no 0x01000120 write, no VID/PID table; `1B 10` checksum = plain byte-sum; image = raw `.bin` |
 | `Aiyin YC3122p Firmware and Tools.pdf` (French, 9 pp, 59 citations) | secondary digest of the AiYin/YC3122-P ecosystem — no bootloader/usedl protocol; new: app base `0x01010000`, public D11 Pro `.zip`, Secure Boot RSA + anti-rollback posture, tool/PSDK names (`10 FF 20 F1`, `READC VERSION`, BEEPRT Printer Tool, IPRT PSDK) |
+| Firmware-source search (2026-12-29) | `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` — all public channels negative; D11 Pro official .bin downloaded (107 032 B, ARM, 0x01020000) |
 | Dated logs | `sessions/USB-2026-12-29.md`, `sessions/YC3122-BSP-2026-12-29.md`, `sessions/YICHIP-SDK-2026-12-29.md`, `sessions/FINDINGS-2026-12-29.md`, `sessions/USEDL-2026-12-29.md` |
