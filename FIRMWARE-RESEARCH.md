@@ -5,14 +5,15 @@
 > chip-level flash and the vendor SDKs** — i.e. the material behind `PROTOCOL-BOOTLOADER.md`
 > (which stays the *protocol spec* of the update wire). Dated evidence lives in `sessions/`.
 > Companion docs: `PROTOCOL-BOOTLOADER.md` (spec), `sessions/USB-2026-12-29.md` (live USB log),
-> `sessions/YC3122-BSP-2026-12-29.md` (chip BSP), `sessions/YICHIP-SDK-2026-12-29.md` (vendor SDK).
+> `sessions/YC3122-BSP-2026-12-29.md` (chip BSP), `sessions/YICHIP-SDK-2026-12-29.md` (vendor SDK),
+> `sessions/USEDL-2026-12-29.md` (USB-download "usedl" static evidence).
 
 ## 1. What the device is (settled)
 
 | | |
 |---|---|
 | Product | FICHERO_6181 (AiYin family), app firmware `V3.0.0_YC`, boot version `V1.00` |
-| SoC | **YICHIP (易兆微 / SynapseChip) YC3122** — ARM Cortex-M0 + RISC-V dual core, 192 MHz, 512KB/1MB/4MB flash, 320KB SRAM, SWD/ICE |
+| SoC | **YICHIP (易兆微 / SynapseChip) YC3122-P** — ARM Cortex-M0 + RISC-V dual core (per vendor docs; the split is not publicly confirmed — see §6), 192 MHz, 512KB/1MB/4MB flash, 320KB SRAM, SWD/ICE |
 | OEM chain | YICHIP (silicon) → Aiyin (printer board/firmware) → LuckJingle/LuckPrinter SDK (apps) |
 | Flash | QSPI, CPU base `0x1000000`, page 256 B, 2 banks, erase 512 B / 4 K / 32 K / 64 K blocks |
 
@@ -86,11 +87,11 @@ uint8_t enc_write_download_flag(uint32_t flag);
 
 Reverse-engineered from the prebuilt `libyc_qspi.a` (raw ELF carved at offset 554, ARMv6-M,
 not stripped): `enc_write_download_flag(flag)` zeroes a 32-byte buffer, then calls ROM
-`enc_read_flash`/`enc_write_flash` at the fixed literal **`0x1000120`**, storing `flag` as
+`enc_read_flash`/`enc_write_flash` at the fixed literal **`0x01000120`**, storing `flag` as
 the first LE word, and returns the success boolean.
 
 ⇒ The vendor's "force download mode on next boot" flag is a **32-byte block at flash
-`0x1000120`**; `BOOT_USB_DOWNLOAD_FLAG` = next boot comes up in USB download,
+`0x01000120`**; `BOOT_USB_DOWNLOAD_FLAG` = next boot comes up in USB download,
 `BOOT_AUTO_SELECT_FLAG` (blank `0xffffffff`) = auto-select download instead of jumping to app.
 This is the chip-side *mechanism*, distinct from the OEM's live `10 FF E0 AA AA` entry.
 
@@ -99,6 +100,155 @@ This is the chip-side *mechanism*, distinct from the OEM's live `10 FF E0 AA AA`
 app `0x0` +128K | param `0x20000` +64K | download `0x30000` +128K | font `0x50000` +64K |
 filesystem `0x60000` +128K. Flash read/write/erase in the BSP is plain SPI, no encryption;
 `enc_*` is a separate SDK API wrapping the same ROM calls (32-byte alignment required).
+
+## 4b. USB-download ("usedl") — what public sources say
+
+> **Static evidence only — none of this has been verified on our printer.** Collected
+> 2026-12-29 from public GitHub repos that reverse-engineer the *same* YICHIP USB-download
+> bootloader family (YC3121 / YC3123 keyboards and pads), not the FICHERO_6181. The 6181's
+> live bootloader speaks `1B 10` (OEM); these sources describe the chip vendor's **HID**
+> download dialect that the ROM bootloader runs *before* any app/OEM code. Useful as the
+> missing "what the ROM actually does at 0x01000120 / on the USB block" picture, not as a
+> spec for our device.
+
+### Shared picture (YC3121 — `2kdjunior/Keyboard-firmware-flash`, `source/docs/YICHIP.md`)
+
+Hall-effect keyboard boards (RongYuan, USB `3151:4015` family) that ship the same YICHIP
+boot mechanism:
+
+- **Power-on boot reads 4 bytes at flash `0x01000120`.** If blank (`0xFFFFFFFF`) it starts
+  the app immediately with no check; otherwise it enters its USB update mode (re-enumerates
+  e.g. `3151:4016`). — This is the same `0x01000120` block our BSP §4 pinned as the
+  `enc_write_download_flag` target; the blank value is `BOOT_AUTO_SELECT_FLAG`.
+- **App-side entry command** `7F 55 AA 55 AA` writes that flag and resets. (Our printer's
+  app entry is the OEM `10 FF E0 AA AA`, a different layer.)
+- **Update tool skips the first 64 KB** of the file and sends the rest via **HID `BA C0`**
+  64-byte chunks, with `BA C2` carrying a plain byte-sum checksum; the boot **writes at
+  `0x01010200`** and reads back each piece. **No read command exists.**
+- Files are **plain ARM code, not signed**; the chip ROM **scrambles flash on write**
+  ("secure flash") — reading flash externally from a matching 8BitDo pad returned only `FF`.
+
+### YC3123 (YC3122 family) diverges — `sherlockholmese/monsgeek-linux`
+
+- `docs/QMK-VIA-RESEARCH.md`: the **app handler 0x7f at `0x010220e0`** writes/verifies a
+  boot request at `0x01000120` then resets; bundled bootloader descriptor **VID 0x3151
+  PID 0x4016 rev 0x0729**; mapped **write base `0x01010200`**; bootloader transfer
+  `0xC0BA`/`0xC2BA`, 64-byte chunks, checksum **low 24 bits**, verify sets **byte4 = 0x55
+  (ok) / 0xAA (fail)**; no read.
+- `docs/FIRMWARE.md`: **"YC3123 wide boot headers place the 32-bit block count at 8..11.
+  Prepare uses B7; finish places the 32-bit sum at 12..15 and does not write the ordinary
+  byte-length field. Completion predicate is reply byte2=0x55 rather than byte4"** — i.e.
+  the **YC3123 (YC3122 family) boot protocol differs from YC3121's** (block count and
+  checksum are 32-bit and differently positioned; the completion byte moves).
+- Boot VID/PID candidates listed: `3151:4036`, `3151:502a`, `3151:504d`, `046a:012e`,
+  `046a:0130`, `3151:4016`, `3151:5024`.
+
+### Same HID dialect, third source — `dniminenn/sharkfin`, `docs/PROTOCOL.md` (Flashing)
+
+- Boot entry `[0x7F, 0x55, 0xAA, 0x55, 0xAA]`; boot VID/PID table.
+- Transfer init `[0xBA,0xC0,cntLo,cntHi,len0,len1,len2]`, data in 64-byte chunks, verify
+  `[0xBA,0xC2,cntLo,cntHi,s0..s3,len0..len3]`; replies use opcode `0xAB`.
+- **No USB dump** — "dispatcher has no read", matching the YC3121 note.
+
+### Chip USB-block addresses (SVD, static)
+
+| Chip | USB block base |
+|---|---|
+| YC3122 | `0xFB400` |
+| YC3121 | `0xF6000` |
+
+The vendor BSP `yc_qspi.h` (RT-Thread `bsp/yichip/yc3122-pos`, §4) remains the only public
+place that names the `BOOT_UART_DOWNLOAD_FLAG` / `BOOT_USB_DOWNLOAD_FLAG` /
+`BOOT_AUTO_SELECT_FLAG` constants.
+
+### `enc_write_download_flag` — corrected picture (libyc_qspi.a disassembly)
+
+The prebuilt `libyc_qspi.a` (`yc_qspi.o`, Thumb, LLVM-objdump) refines §4's summary:
+
+- The literal is **`0x01000120`** (an earlier §4 draft had 0x1000120 — a missing zero; see
+  the corrected §4 text above). The flag block is a **32-byte block at 0x01000120**
+  (flash base + 0x120).
+- The function is a full **read-modify-erase-write-verify**: `memset(buf,0,32)` → erase the
+  32-byte granule (`enc_erase_flash_32byte`) → `buf[0..3] = flag` (LE) → `enc_write_flash`
+  → read back → `memcmp`. Returns 0 on any failure. Bytes 4..31 are written as 0x00.
+- The block is only ever touched through the `enc_*` path: `enc_write_flash` /
+  `enc_read_flash` bracket the access with `FUNC_INIT_OTP` (0x5458) … `FUNC_DEINIT_OTP`
+  (0x54b8) — the OTP key is loaded into the crypto engine. The SVD names that engine
+  **QAES** (SM4/AES), and `MSYSCTRL.ROM_SW` locks `QAES regs` + `gpio_ICE`/`gpio_SWDAT`
+  in production. So the flag word is stored **encrypted with an OTP key** and **cannot be
+  set by a plaintext flash write**; only `enc_write_download_flag` (or the ROM's own
+  download path) can.
+- `enc_read_flash_fast` is a 0x20-byte trampoline calling **ROM 0x02ec** (undocumented;
+  not in `rom_api.h`) — almost certainly the primitive the boot ROM itself uses to read the
+  flag block at reset. `enc_read_flash` does the 32-byte-aligned loop with blank-check
+  fallback. There is **no `FUNC_ENC_READ_FLASH_ADDR`** in `rom_api.h`; the encrypted-read
+  entry is undocumented.
+- `qspi_GetVersion()` returns constant `0x00010009`. `read_flash_size()` reads the JEDEC
+  ID via `FUNC_READ_FLASH_ID` (0x5a44) and maps `0x13/0x14/0x15` → 512 KB / 1 MB / 4 MB.
+- YC3121's BSP has **no `yc_qspi.h`, no `libyc_qspi.a`, no download-flag API at all** —
+  the download-flag mechanism (and its 0x01000120 block) is a **YC3122-family addition**.
+  (YC3121's `rom_api.h` does have `FUNC_ENC_WRITE_FLASH_ADDR` etc., so the encrypted-flash
+  substrate existed earlier.)
+
+### YC3122 SVD — what the ROM has to work with (static)
+
+- USB peripheral at **0xFB400** (device-only register file: `USB_CONFIG`, `USB_INT_MASK`,
+  `USB_ADDR`, RX/TX buffer regs; interrupt 0). No host mode, no DMA descriptors → the ROM
+  bit-bangs a device controller for the bootloader identity.
+- The SVD has **no BOOT/ROM/ENCRYPT peripheral block**; the boot ROM and QAES/OTP are
+  reached only through the `FUNC_*` ROM entry points.
+- `MSYSCTRL`: `DEBUG_EN` fixed to 0 in production ("debug port fused off") and `ROM_SW`
+  locks QAES/gpio_ICE/gpio_SWDAT → the **only recovery path is the ROM bootloader**
+  (consistent with §8 rule 4).
+
+### ROM-download vs vendor second-stage — the two layers
+
+- The chip-vendor ROM/policy layer is the `0x01000120` flag + QAES/OTP flash path. Public
+  datasheets (YC3121, `HorrorTroll/Yichip_YC3121`) state the chip has an internal **secure
+  BOOT program** that supports **RSA signature verification of firmware during download and
+  at startup**, and expose a **ROM BOOT UART on GPIO0/GPIO1**; no ROM-USB protocol, VID/PID
+  or host tool is published anywhere. The `BOOT_USB_DOWNLOAD_FLAG` constant proves a ROM
+  USB path exists; its wire is unknown.
+- The vendor second-stage bootloader (AiYin/LuckPrinter for our 6181, RongYuan for keyboards)
+  is what we actually talk to: `1B 10` frames for the 6181; HID `BA C0/C2` for the keyboard
+  families. Different code, different wire.
+
+### YC16xx SDK — the other USB-download dialect (not ours)
+
+From `Yichip-Microelectronics/16xx` (`/tmp/yichip16xx`), for reference only:
+
+- `ota_boot/user/main.c`: at power-on reads a **flash flag byte** at `FLASH_OTA_FLAG_ADDR
+  0x3a000` (`0xaa` → USB OTA, `0x55` → BLE OTA) or a **GPIO key held low 50 ms**
+  (`USB_OTA_PIN`/`BLE_OTA_PIN`). `ota_app` writes the flag then `SYSCTRL_SoftReset()`.
+  `GoToApp()` clears the flag then jumps via `flash[OTA_APP_ADDR+24] + 0x80 | 0x01000000`.
+- USB OTA device: HID `0x3151:0x6012`, EP `0x05`/`0x85`, 64-byte reports; `0xC0BA` start
+  (reply `AB C0 3A 00`), `0xC1BA` data (58-B payload, `AB C1 <idx>`), `0xC2BA` end with
+  `AB C2 <idx> <0x55|0xAA>`; 4 KB page buffer, sector erase + CRC32 readback; plain byte-sum.
+- `e` ICE tool: hidraw device **`0x1937:0x1231`** (the adapter dongle, not the printer),
+  commands `e z` sync, `e fp <file> <addr>` flash program, `e fr` read, `e fe` erase, etc.;
+  chip-ID register `0x8000`. It programs through the ICE, **not** via any download flag.
+  `download.py` loads `fast_download.rom` to `0xc000`, programs at `0x1000`, writes offset
+  header `0x001003` at flash 0.
+- Second-gen BLE OTA: `0xBA`/`0xAB` + flags `0x10..0x18` (0x14 = flash checksum), per the
+  vendor PDF. None of this speaks `1B 10`; the 6181's frame protocol is the OEM's own.
+
+### What this does / does not give us
+
+- **Does:** the missing chip-side narrative — the ROM bootloader's HID download mode, the
+  `0x01000120` boot-flag block in action, the "no read / secure-flash / plain-ARM" rules,
+  and the YC3121→YC3123 protocol drift (32-bit vs 24-bit sums, block count placement,
+  completion byte). It corroborates §4's `enc_write_download_flag` block and §6's "no
+  flash READ anywhere" negative result across yet more independent implementations.
+- **Does not:** tell us anything directly about the **6181's** live bootloader, which is
+  the OEM `1B 10` type 2/3/4/6/7 protocol (no public source). The YC3123 "wide boot
+  header" notes are the *closest* published match for a YC3122-family part, but they have
+  not been confirmed against our device and must not be assumed.
+- **App-side confirmation (added 2026-12-29):** the `com.lj.fichero` SDK surface contains
+  **no** `7F 55 AA 55 AA`, **no** `BA C0/C2`, **no** write to the 0x01000120 block, no
+  `usbdl`/`usedl` string, and no VID/PID table — its only update path is the `1B 10`
+  frame set. The `1B 10` checksum is a plain **byte-sum over the whole image**, the image
+  is a raw `.bin` (no header/magic/signature parsed in the AiYin path), and USB/BLE share
+  the same commands (`10 FF E0 AA AA` over bulk-OUT `0x01` or BLE write `FF02`).
 
 ## 5. The vendor SDK family — and why none of it is our bootloader
 
@@ -157,7 +307,20 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 - **No firmware image ships in any vendor package.** Mac pkg / Windows installer / Android
   APK: no `.bin`. Desktop binaries (Windows DLLs, installer, Mac `rastertolabel`) carry no
   OTA bytes (`10 FF E0` / `10 FF FF` / `1B 10` / `1B 69` byte-scan → all false positives).
-  The updater is Android-SDK-only (BLE + the USB bootloader path).
+  The updater is Android-SDK-only (BLE + the USB bootloader path). *Nuance (2026-12-29):*
+  AiYin's support portal does publish one official binary for a **different** model —
+  `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` (60 KB, D11 Pro) — see §4b/§9; not ours,
+  not usable on the 6181, but it is a real container to dissect.
+- **Chip core wording:** `zhiqiandeng/YC3122` docs say "ARM Cortex-M0 + RISC-V dual core";
+  the French ecosystem digest says "dual 32-bit RISC" and calls the split not public. The
+  BSP/SVD used here is Cortex-M0 (`YC3122.svd` says Cortex-M0, 80 MHz; the RT-Thread port
+  builds a `startup_rv32.s` too). Treat "Cortex-M0 + RISC-V" as vendor-doc-level, not
+  silicon-confirmed.
+- **Public Yichip security posture (static, not our device):** YC3121 datasheets state a
+  chip-internal secure BOOT with RSA signature verification at download and startup; the
+  YC3122 SVD shows `MSYSCTRL.DEBUG_EN` fused 0 and `ROM_SW` locking QAES/ICE/SWD; the
+  French digest lists several YC3122 variants on China's security-chip registry plus
+  anti-rollback on recent NIIMBOT models. None of this is verified on the 6181.
 - **Distribution chain** (`PROTOCOL-BOOTLOADER.md`): LuckJingle endpoints
   (`api.fichero.luckjingle.com` firmware row, `api.gj.luckjingle.com/api/sdk/check2`).
   Observed 2026-12-22: V3.0.0_YC is current, no firmware row published.
@@ -175,6 +338,12 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | Type-2 reply payload beyond `PR:BOOT_MODE` (bootloader version?) | Unknown |
 | `10 FF E0 AA AA` idle timeout / auto-exit | Not measured; long-press power cycle is the verified exit |
 | `PR:BOOT_MODE` bootloader source | Not public anywhere found |
+| ROM bootloader's HID "usedl" dialect (`BA C0/C2`, `7F 55 AA 55 AA`) on the 6181 | Only static public sources so far (YC3121/YC3123, §4b); not confirmed to exist behind our OEM `1B 10` layer. App-side audit found NO such path and NO flag-block write in the SDK surface (`sessions/USEDL-2026-12-29.md` §5) |
+| Whether the 6181's `10 FF E0 AA AA` writes the ROM download flag (0x01000120 `BOOT_USB_DOWNLOAD_FLAG 0xaa5555aa`) or is purely an OEM-bootloader command | Unresolved; no public source ties the LuckPrinter entry to the ROM flag. The ROM-block write path (`enc_write_download_flag`) is not reachable from the app |
+| Whether the ROM USB-download wire protocol (for `BOOT_USB_DOWNLOAD_FLAG`) equals the keyboard HID `BA C0/C2` dialect | Unresolved; no public ROM-USB tool/protocol/VID:PID exists. If it did match, the 6181 bootloader identity `09e2:106d` is a Printer-class device (7/1/2), not HID (3) |
+| YC3123 "wide boot header" (32-bit block count at 8..11, sum 12..15, reply byte2=0x55) vs the 6181's `1B 10` frames | Pure hypothesis; never assumed. Closest published YC3122-family analogue |
+| ROM secure boot (RSA verify at download/startup) on this part | Public YC3121 datasheets state it exists; not verified on the 6181. `MSYSCTRL.DEBUG_EN` fused 0 in production per SVD |
+| Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | Not downloaded; would be the first official binary container to dissect (see `sessions/USEDL-2026-12-29.md` §5) |
 
 ## 8. Safety rules for anything firmware-related
 
@@ -182,8 +351,10 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
    probes stop after the type-2 hello.
 2. Entering update mode is opt-in and needs eyes on the printer (LED red/green = waiting).
 3. Exit: long-press power cycle (verified, instant). No 40-min watchdog wait needed.
-4. Never write `0x1000120` (`enc_write_download_flag`) from anything we control — there is
-   no verified way back from a botched app jump.
+4. Never write `0x01000120` (`enc_write_download_flag`) from anything we control — there
+   is no verified way back from a botched app jump. The
+   block is stored **encrypted with an OTP key** (QAES/SM4 via the `enc_*` ROM path), so a
+   plaintext flash write is not even a valid way to set it; see §4b.
 5. Paper/width rules still apply (see `AGENT-PROMPT.md`) — a >1648-dot raster locks the
    printer for ~40 min.
 
@@ -193,8 +364,16 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 |---|---|
 | Live USB probes (`probes/probe_usb.py`, `probe_bootloader.py`, `probe_bootloader_usb.py`) | identities, boot version `V1.00`, `09e2:106d` re-enumeration, `PR:BOOT_MODE`, exit by power cycle |
 | `com.lj.fichero` APK smali `com.luckprinter.sdk_new/device/aiyin/firmupdate/` (`AiyinFirmwareUpdater`, `UpdatePrinterESC`, `DataAnalyzeESC`, `DataOperate`) | the `1B 10` frame layout, types 2/3/4/6/7, update flow, `LJOtaErrorCode`, download endpoints |
-| RT-Thread `bsp/yichip/yc3122-pos` (`/tmp/rt-bsp`): `rom_api.h`, `yc_qspi.h`, `libyc_qspi.a` (carved ELF), `fal_cfg.h`, `fal_flash_yc3122_port.c`, README | chip/flash model, ROM API addresses, download-flag block at `0x1000120`, FAL partitions |
+| RT-Thread `bsp/yichip/yc3122-pos` (`/tmp/rt-bsp`): `rom_api.h`, `yc_qspi.h`, `libyc_qspi.a` (carved ELF), `fal_cfg.h`, `fal_flash_yc3122_port.c`, README | chip/flash model, ROM API addresses, download-flag block at `0x01000120`, FAL partitions |
 | `Yichip-Microelectronics/16xx` (`/tmp/yichip16xx`): `ota_boot/user/*`, `usb_ota.c`, `ota_ble.c`, `flash.h`, `DOC/OTA BLE通讯协议说明.pdf`, `SDK/util/tool/e`, `download.py`, `fast_download.rom`, `hid_ota_tool.exe` | vendor OTA architecture (HID `ABxCx`, 2nd-gen `0xBA`/`0xAB`), `e` ICE programmer, ICE download recipe, checksum-only design |
 | `zhiqiandeng/yc3122` (`downloads/yc3122-bsp`) | chip docs: PWR/LPM/GPIO-SWD/I2C/Crypt, ROM-boot FAQ, SWD pins 57–61 |
-| `InverseCubeSquared/yc3121-e210-label-printer-reversing`, `HorrorTroll/Yichip_YC3121` | sibling YC3121 printer: same SDK-default USB strings/serial, own command set, YXWL encrypted OTA note, datasheets (no OTA chapter) |
-| Dated logs | `sessions/USB-2026-12-29.md`, `sessions/YC3122-BSP-2026-12-29.md`, `sessions/YICHIP-SDK-2026-12-29.md`, `sessions/FINDINGS-2026-12-29.md` |
+| `InverseCubeSquared/yc3121-e210-label-printer-reversing`, `HorrorTroll/Yichip_YC3121` | sibling YC3121 printer: same SDK-default USB strings/serial, own command set, YXWL encrypted OTA note; YC3121 datasheets (91/82/98 pp): **secure BOOT with RSA verify at download/startup**, ROM BOOT UART on GPIO0/GPIO1, USB `0xf6000` |
+| `2kdjunior/Keyboard-firmware-flash` (`source/docs/YICHIP.md`) | YC3121 keyboard HID "usedl": `0x01000120` boot flag, blank→app / set→USB update, `7F 55 AA 55 AA` entry, `BA C0/C2` 64-B chunks + byte-sum, write base `0x01010200`, no read, plain ARM + secure-flash scramble |
+| `sherlockholmese/monsgeek-linux` (`docs/QMK-VIA-RESEARCH.md`, `docs/FIRMWARE.md`) | YC3123 (YC3122 family) HID boot: app 0x7f handler at `0x010220e0`, boot VID/PID `3151:4016` rev 0x0729, 24-bit checksum vs YC3123 wide 32-bit header (block count 8..11, sum 12..15, reply byte2=0x55), boot VID/PID candidate table |
+| `dniminenn/sharkfin` (`docs/PROTOCOL.md`) | third HID dialect confirmation: entry `7F 55 AA 55 AA`, `BA C0/C2` transfer/verify, opcode 0xAB replies, "dispatcher has no read" |
+| YC3122 / YC3121 SVD | USB block base `0xFB400` (YC3122) / `0xF6000` (YC3121); USB device-only register file; `MSYSCTRL` `DEBUG_EN`/`ROM_SW` fuse locks; QAES crypto engine |
+| `libyc_qspi.a` disassembly (same RT-Thread BSP) | `enc_write_download_flag` correct literal `0x01000120`, 32-byte block, OTP-keyed encrypted (QAES/SM4), `enc_read_flash_fast` → undocumented ROM `0x02ec`; no download-flag API in YC3121 BSP |
+| `0xMH/fichero-printer` `docs/PROTOCOL.md` | public write-up of the 6181's `1B 10` frame set (`FICHERO_6181` = AiYin A4, LuckPrinter SDK); independent of our APK dig |
+| `com.lj.fichero` SDK audit (this session) | app surface: no `7F 55 AA 55 AA`, no `BA C0/C2`, no 0x01000120 write, no VID/PID table; `1B 10` checksum = plain byte-sum; image = raw `.bin` |
+| `Aiyin YC3122p Firmware and Tools.pdf` (French, 9 pp, 59 citations) | secondary digest of the AiYin/YC3122-P ecosystem — no bootloader/usedl protocol; new: app base `0x01010000`, public D11 Pro `.zip`, Secure Boot RSA + anti-rollback posture, tool/PSDK names (`10 FF 20 F1`, `READC VERSION`, BEEPRT Printer Tool, IPRT PSDK) |
+| Dated logs | `sessions/USB-2026-12-29.md`, `sessions/YC3122-BSP-2026-12-29.md`, `sessions/YICHIP-SDK-2026-12-29.md`, `sessions/FINDINGS-2026-12-29.md`, `sessions/USEDL-2026-12-29.md` |
