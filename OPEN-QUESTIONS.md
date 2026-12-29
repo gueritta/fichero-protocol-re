@@ -54,6 +54,12 @@ why.
 a 2300-row page, and check whether the stall point correlates with credit running out.
 This is the single test that would let `ble-web` move from "works slowly" to "works".
 
+**Partial result (live 2026-12-29, `probe_credit.py`):** on the awake 6181, FF03 delivers
+`01 07` (credit **+7**) and `02 b9 00` (MTU **185**) unsolicited **right after connect** — so
+credit is granted at connect, not gated on an in-flight raster (a first question answered).
+The remaining open half is the *page* test: send a 1648-wide 2300-row raster and check whether
+a stall correlates with the credit balance hitting zero. That one costs paper and was not run.
+
 ## P1 — raster framing on 6181 is settled; the 4777 is not
 
 For the 6181 both formats are hardware-verified (`1F 10` zlib BE, `1D 76 30 00` LE — see
