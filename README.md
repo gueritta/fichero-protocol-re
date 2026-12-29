@@ -22,6 +22,8 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [VENDOR-PSDK-AIYIN-CROSSCHECK.md](VENDOR-PSDK-AIYIN-CROSSCHECK.md) | AiYin official PSDK command index (`iprtapp.com/psdk`) vs our table: byte-exact confirmations, ~25 new commands, resolved mysteries |
 | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | **Open questions & test plan** — what to send next, in priority order |
 | [ISSUES.md](ISSUES.md) | Tracked open bugs / discrepancies (status legend: open / fixed / verified) |
+| [sessions/AUDIT-D11PRO-PASTE-2026-12-29.md](sessions/AUDIT-D11PRO-PASTE-2026-12-29.md) | Audit of a pasted AiYin **D11 Pro** (12 mm / 96-dot label maker) datasheet text vs. our FICHERO_6181 corpus — what matches, what is wrong for us, what is unverified |
+| [sessions/DRIVER-A42-COMPARE-2026-12-29.md](sessions/DRIVER-A42-COMPARE-2026-12-29.md) | A42 (aiyin.com) vs FICHERO_6181 (fichero.eu) ShippingPrinter driver comparison — not the same files (3.3.6.x vs 3.1.4.500) but same vendor codebase, both list 6181 & A42, protocol unchanged |
 
 ## ⚠ Read this before writing a driver
 
