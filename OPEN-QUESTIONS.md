@@ -114,7 +114,10 @@ are **not** the SDK's own density/speed path.
   mislabel of the 3-byte command + param.
 - `10 0C` feed — claimed by the 0xMH D11s doc, **not in the SDK smali**; probe candidate.
 - Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
-  select (flashSel + start/end). Unresolved; keep the no-fuzz warning.
+  select (flashSel + start/end). Bootloader audit (`sessions/AUDIT-BOOTLOADER-2026-12-29.md`
+  §1): type-3 "flash range" payload **Correct** (flashSel, start u32 BE, end u32 BE; 9-byte
+  payload), but the audit never adjudicates the 0xMH "prepare erase" naming — unresolved; keep
+  the no-fuzz warning.
 - `10 FF 04` label — SDK name `setRecoveryLuck`; 0xMH calls it "factory reset". Our 6181
   test (2026-12-29): it **replies `OK`** and does not recover an over-width lock-up; it is a
   recovery command, not a factory reset, and not a lock-up reset. Treat as recovery, not reset.
