@@ -25,6 +25,8 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [sessions/AUDIT-D11PRO-PASTE-2026-12-29.md](sessions/AUDIT-D11PRO-PASTE-2026-12-29.md) | Audit of a pasted AiYin **D11 Pro** (12 mm / 96-dot label maker) datasheet text vs. our FICHERO_6181 corpus — what matches, what is wrong for us, what is unverified |
 | [sessions/AUDIT-YC3122-FIRMWARE-LEADS-2026-12-29.md](sessions/AUDIT-YC3122-FIRMWARE-LEADS-2026-12-29.md) | Audit of a pasted "YC3122 firmware binaries" text — NIIMBOT B31/D11_H links verified (fw.niim.blue), NIIMBOT container CRC recipe reproduced, load-address and chip claims qualified |
 | [sessions/DRIVER-A42-COMPARE-2026-12-29.md](sessions/DRIVER-A42-COMPARE-2026-12-29.md) | A42 (aiyin.com) vs FICHERO_6181 (fichero.eu) ShippingPrinter driver comparison — not the same files (3.3.6.x vs 3.1.4.500) but same vendor codebase, both list 6181 & A42, protocol unchanged |
+| [sessions/AUDIT-BOOTLOADER-2026-12-29.md](sessions/AUDIT-BOOTLOADER-2026-12-29.md) | Line-by-line audit of `PROTOCOL-BOOTLOADER.md` against the decompiled SDK — wire bytes correct, 12 glue defects (type-4 inner length, type-6 status byte, retry guard, handshake order, startAddress provenance, flashSel, entry point, unauthenticated update) — **not yet applied to the spec** |
+| [sessions/GATHER-FINDINGS-2026-12-29.md](sessions/GATHER-FINDINGS-2026-12-29.md) | Cross-node / cross-workspace firmware inventory (Mac + Android): what exists where, what is phone-only, what `/tmp` artifacts are gone, and the outstanding bootloader-audit fix list |
 
 ## ⚠ Read this before writing a driver
 

@@ -38,25 +38,29 @@ TX frame (p2 = payload length):
              len = p2+6)                                             p2)         previous bytes)
 
 RX frame (analyzePacket): same shape — `1B 10 xx xx xx xx type xx xx xx lenHi lenLo payload sum`,
-len at [10..11] (u16 BE, max 0x12C), payload from [12], checksum = byte sum over all but last.
-Length guard: 13 <= len <= 0x140.
+len at [10..11] (u16 BE), payload from [12], checksum = byte sum over all but last.
+Length guards (smali, `analyzePacket`): `13 <= len <= 320` and `dlen <= 300` — the inner
+`> 300` guard is the one that actually truncates a 256-byte packet (see the audit below).
 
 ## Command types
 
 | type | name        | payload                                | response |
 |------|-------------|----------------------------------------|----------|
-| 2    | hello/query | —                                      | type 2 (retried up to 10x at start) |
+| 2    | hello/query | —                                      | type 2; the retry loop is a 10-iteration guard in the decompiled form, not a working retry counter — any null/parse failure aborts at once |
 | 3    | flash range | flashSel, startAddr u32 BE, endAddr u32 BE | type 3 (0xMH D11s doc calls this "prepare erase" — semantics unresolved, keep the no-fuzz rule) |
-| 4    | data packet | flashSel, pktIdx u32 BE, lenHi, lenLo, 256B | type 4 |
-| 6    | checksum    | flashSel, startAddr u32 BE, endAddr u32 BE | type 6, payload[0..3] = u32 BE checksum |
+| 4    | data packet | flashSel, pktIdx u32 BE, lenHi, lenLo, data | type 4 — the frame carries a 7-byte inner header, so inner `dlen = packetLen + 7` (263 for a full packet, 14 for a 7-byte tail); outer len 269 / 20 |
+| 6    | checksum    | flashSel, startAddr u32 BE, endAddr u32 BE | type 6 — `payload[0]` = status (0 = ok), `payload[1..4]` = u32 BE checksum; mismatch returns code 9 |
 | 7    | finish/reset| —                                      | (no check in app) |
 
 ## Update flow (UpdatePrinterESC.update)
 
 1. `10 FF E0 AA AA` + sleep 1000
-2. `10 FF FF <rand>` handshake
-3. sendComm(2) until response type == 2 (max 10 attempts)
-4. sendComm(3, [flashSel, startAddr, endAddr])   // startAddress field defaults to 0x1020000
+2. sendComm(2) until response type == 2 (10-iteration guard; see the table above)
+3. `10 FF FF <rand>` handshake (written **after** the type-2 loop in the decompiled source,
+   followed by a second type-2 — recommend handshake-first; the source order may be a
+   decompiler artifact)
+4. sendComm(3, [flashSel, startAddr, endAddr])   // startAddress comes from `R.id.background`,
+   which resolves to 0x01020000 in this build — not a literal constant
 5. for each 256-byte packet: sendComm(4, [flashSel, pktIdx, lenHi, lenLo, data]), expect type 4
 6. sendComm(6, [flashSel, start, end]) — compare returned u32 checksum against local
    checksum (plain byte sum of the whole image, DataOperate.check)
@@ -66,15 +70,24 @@ Notes:
 - Packets are raw (no encryption in this path; `Protocol_Encry` exists in UpdatePrinterESC
   but is not called by the AiYin update loop).
 - File is split into 256-byte packets; last packet may be short (lenHi/lenLo carry it).
-- The SDK exposes firmware update from AiYinA4Device$8 and AiYinNormalDevice$2.
+- `flashSel` is always 0 in this path — `startUpdate()` hardcodes `setFlashSel((byte) 0)`;
+  no 6181 code path ever sets it to anything else.
+- The entry point is `updatePrinterLuck(File, UpdateListener)` (6181 via `AiYinA4Device`),
+  not two separate `$8`/`$2` entry points.
+- Error codes on the ESC path are only the ints 0/6/7/8/9 (type-3 fail 7, type-4 fail 8,
+  mismatch 9, early fail 6); the `LJOtaErrorCode` MD5/SIZE/SIGNATURE set belongs to a
+  different (BT-class) OTA path.
+- **Integrity model:** the only image check is the type-6 byte-sum — no MD5, no size, no
+  signature. This is *not* an authenticated update channel.
+- A 276-byte type-4 frame needs BLE MTU >= 279 or fragmentation.
 
 ## Cross-family note
 
-The same `1B 10` frame family is used by the sibling updaters in the SDK —
-`normal/base/LJFirmwareUpdater`, `LJFirmwareNoEncryptUpdater`, `LJFirmwareEncryptUpdater`,
-`YXFirmwareUpdater` (CRC32-based), `hanyin/HYFirmwareUpdater` (CRC32) — i.e. one bootloader
-design across the whole Lujiang lineup. Worth cross-reading if the 6181 bootloader ever
-answers with an unexpected type.
+`LJFirmwareNoEncryptUpdater` is **not** the same protocol — it uses `FF 01/02/03` with a
+negotiated chunk size (no `1B 10` frame, no CRC32). Within the `1B 10` family the sibling
+updaters are `normal/base/LJFirmwareUpdater`, `LJFirmwareEncryptUpdater` and
+`YXFirmwareUpdater` (CRC-ish per-packet sums, no `1B 10` header). Worth cross-reading if the
+6181 bootloader ever answers with an unexpected type.
 
 ## Open questions
 
@@ -88,3 +101,15 @@ answers with an unexpected type.
   `PRINTER-COMMAND-DICTIONARY.md` § 8 and `sessions/AUDIT-2026-12-29.md` § 1.6. The two are
   context-dependent and must not be conflated.)
 - What does the type-2 response payload carry (bootloader version?)
+
+## Audit status
+
+A line-by-line audit against the decompiled SDK is in
+`sessions/AUDIT-BOOTLOADER-2026-12-29.md` (414 lines): every wire byte was re-derived from
+`Package()` / `analyzePacket()` in Python and found correct; the 12 glue defects it reports
+(type-4 inner length, type-6 status byte, retry guard, handshake order, startAddress
+provenance, `flashSel` hardcoded 0, entry point, unauthenticated update channel) are
+incorporated above.
+
+Nothing in this spec is hardware-verified in update mode: only two live facts exist
+(entry `10 FF E0 AA AA` -> re-enumeration `09e2:106d`; type-2 reply `PR:BOOT_MODE`).

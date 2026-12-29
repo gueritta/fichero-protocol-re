@@ -1,0 +1,96 @@
+# GATHER — firmware-related material across both nodes and all workspaces (2026-12-29)
+
+> Scope: sweep of the Mac node and the Android node for everything firmware-related
+> (YC3122 chip, bootloader, vendor SDKs, AiYin/NIIMBOT images, audits), plus the
+> cross-device map. Read-only; no hardware touched.
+
+## 0. Bottom line
+
+- The firmware corpus exists in **two places that are not the same set**: the repo docs
+  (synced to both nodes) and the recovered/audit material kept only in the workspace tree
+  and in `/sdcard` on the phone.
+- **The only real gap is that the bootloader audit's 12 corrections were never folded into
+  `PROTOCOL-BOOTLOADER.md`** — the living spec still carries them (§3 below).
+- Nothing in the firmware area is hardware-verified beyond the two live bootloader facts
+  (`10 FF E0 AA AA` entry → `09e2:106d`, type-2 `PR:BOOT_MODE`).
+
+## 1. What exists where
+
+| Material | Mac | Phone |
+|---|---|---|
+| `fichero-protocol-re/` (docs + 12 `sessions/` + `probes/` + `ble-web/`) | ✅ git repo, `main` @ `8d7ad55` | ✅ same content, **no `.git`** |
+| `downloads/yc3122-bsp/` (YC3122 docs: `md/{PWR,GPIO,Crypt,I2c,Charge}.md`, manual images incl. `simYC3122AC用户手册`) | ✅ 31.5 MB, docs-only | ✅ 31.5 MB |
+| `Aiyin YC3122p Firmware and Tools.pdf` (262 839 B) | ✅ ×2 (`.operit/attachments`) | ✅ ×2 + `/sdcard/Download/` copy |
+| SDK firmware updater sources (`AiyinFirmwareUpdater.java`, `LJFirmwareUpdater.java`, `LJFirmwareNoEncryptUpdater.java`) | ✅ ×3 copies under `recovered/` | ✅ ×3 copies |
+| `ref-aiyin-d11pro-2.3.4-firmware-audit.json` | ✅ ×3 | ✅ ×2 |
+| bootloader audit (`audit-protocol-bootloader.md`, 414 lines) | ✅ `recovered/from-chat/older/` | ✅ same |
+| `audit-fichero-protocol-re.md` (336 lines), `audit-findings-retest.md` (165), `verify-fichero-protocol-re-claims.md` (293) | ✅ | ✅ |
+| `/tmp/niim/B31_2.26.bin` (125 364 B, NIIMBOT) + `niimbot_fw.hexpat` | ✅ **volatile** | ✗ |
+| `/tmp/fwsrc/a42/` (driver compare payloads) | ✅ **volatile** | ✗ |
+| `/tmp/rt-bsp`, `/tmp/yichip16xx`, `/tmp/usedl*`, D11 Pro `.bin` | ✗ **gone** | ✗ |
+| `/sdcard/rea/` — raw BLE captures `app_to_printer.bin`, `printer_to_app.bin`, `jadx-out/`, `Fichero_driver_linux/` | ✗ | ✅ phone-only |
+| `/sdcard/Documents/back_operit/` — 12.4 GB chat/backup archives (`operit-chats-*.sqlite*`, `operit-snapshot-*.opsnapshot`, rescue zip) | ✗ | ✅ phone-only |
+| `/sdcard/Documents/rea-reverse-engineer-anything/` (REA skill source, 94 KB) | ✗ (Mac has `leanrea`) | ✅ phone-only |
+| `fichero-protocol-re/.git` | ✅ | ✗ |
+
+Node identity: Mac `core-1798182353567-92afc272e040454a9198d66a2980b059`
+(`…/identity-1798182335284-23a21762/thermalprint_REA`), phone
+`core-1798472378812-e789e609f3c342d8b3a770726561642a`
+(`…/identity-1798472366645-29bc854b/thermalprint_REA`).
+
+## 2. Firmware facts as currently held (unchanged from `FIRMWARE-RESEARCH.md`)
+
+- **No FICHERO_6181 image exists publicly** — `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md`
+  records every channel negative (LuckJingle `public/firmware` + `check2` with the real
+  serial, swagger, fichero.eu media, GitHub, web). Re-polling `check2` is the only live channel.
+- **The only downloaded firmware bytes are other devices'**: NIIMBOT `B31_2.26.bin`
+  (study-only, `/tmp/niim/`) and the official AiYin `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
+  (107 032 B, D11 Pro, **gone from disk**; audit JSON survives).
+- **Chip-level picture is static**: YC3122 BSP docs, ROM API (`rom_api.h`), the
+  `0x01000120` download-flag block (`enc_write_download_flag`, OTP-keyed QAES), the
+  FAL partition table (POS reference design, **not** this printer), SVD `DEBUG_EN`/`ROM_SW`
+  locks. None verified on the 6181.
+- **Bootloader write path (types 3/4/6/7) never exercised** — by design, `§8` safety rules.
+
+## 3. The outstanding defect: the bootloader audit was never applied
+
+`sessions/AUDIT-BOOTLOADER-2026-12-29.md` (copied into the repo this session from
+`recovered/from-chat/older/audit-protocol-bootloader.md`) is a line-by-line audit of
+`PROTOCOL-BOOTLOADER.md` against the decompiled SDK (`Package()`, `analyzePacket()`,
+`UpdatePrinterESC`, `AiyinFirmwareUpdater`); it re-implemented the framing in Python and
+derived frames rather than eyeballing. Verdict: **all wire bytes correct, the glue wrong in
+12 places**. Checked against the current doc — still uncorrected:
+
+| # | Defect (audit §) | Current doc says |
+|---|---|---|
+| 1 | type-4 carries a 7-byte inner header → inner dlen 263, not 256 (`§2.2`) | `PROTOCOL-BOOTLOADER.md:50` "256B" |
+| 2 | type-6 has a status byte `payload[0] == 0` (`§2.4`) | `payload[0..3] = u32 BE checksum` |
+| 3 | "type 2 retried up to 10x" is a broken guard, not a retry count (`§2.1`) | line 48 |
+| 4 | handshake is written *after* the type-2 loop (`§2.1`) | step 2 before the loop |
+| 5 | `startAddress 0x1020000` is `R.id.background`, not a literal (`§3`) | line 59 |
+| 6 | `LJFirmwareNoEncryptUpdater` is a different protocol; no CRC32, no `1B 10` (`§4`) | "same `1B 10` frame family" |
+| 7 | guards are `len ∈ [13,320]`, `dlen ≤ 300` (`§2.3`) | `0x12C` / `0x140` |
+| 8 | machine count measured 13 models / 7 machines (`§6`) | "14 machines" |
+| 9 | `flashSel` hardcoded 0 in this path (`§6.7`) | implies multi-bank |
+| 10 | entry point is `updatePrinterLuck(File, UpdateListener)` (`§6.8`) | `AiYinA4Device$8` / `AiYinNormalDevice$2` |
+| 11 | `LJOtaErrorCode` belongs to a different OTA path (`§6.9`) | cited as this path's |
+| 12 | only check is a byte-sum — no MD5/size/signature; not authenticated (`§6`) | silent |
+
+`sessions/AUDIT-2026-12-29.md` and `recovered/latest/audit/audit-findings-retest.md` §6 record
+the same: not re-tested, "the type-4 inner-length and type-6 status-byte items are the two
+that would hang an implementer and remain open".
+
+## 4. Skills / tooling state (for the record)
+
+- Mac: `leanrea` (aicodeking/leanrea) installed + visible.
+- Phone: `reverse-engineer-anything` (REA v41) copied into
+  `extensions/device/skills/`, visible; the Rea MCP server is installed with cached tools
+  but not exposed as a callable package in this session.
+
+## 5. Next actions (not done)
+
+1. Apply the 12 bootloader-audit corrections to `PROTOCOL-BOOTLOADER.md`.
+2. Persist the volatile `/tmp` artifacts (`/tmp/niim/B31_2.26.bin`, `/tmp/fwsrc/a42/`) into
+   `downloads/` and fix the `/tmp/...` paths cited in `FIRMWARE-RESEARCH.md`
+   (`:70, :218, :255, :368, :369`) — the referenced clones are already gone.
+3. Optionally copy `/sdcard/rea/` captures and the REA skill source onto the Mac side.
