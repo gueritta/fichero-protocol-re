@@ -312,6 +312,36 @@ Notes: `nRF Connect` writes default to write-with-response — for a big raster,
 `FF03` reply `01 03` arrived after the enable command and stayed as the last value (no further FF03 traffic);
 `FF01` only carried `AA` at the stop step. Both CCCDs must be enabled to see them.
 
+## Panic / abort path (best-effort — no dedicated cancel opcode)
+
+There is **no cancel/abort opcode** in the SDK surface: the smali has only `enablePrinterLuck`
+(`10 FF FE 01`) and `stopPrintJobLuck` (`10 FF FE 45`); the vendor app's own "abort" is a
+host-side flag (`Z9/f.j`) the printer never hears about. The abort is therefore the **stop**
+command plus a session re-seat:
+
+```
+10 FF FE 45     STOP      — abort the job (the only command that ends printing)
+00 x12          wakeup    — re-seat the session
+10 FF FE 01     enable    — clean job state
+10 FF FE 45     STOP      — close again (→ AA)
+10 FF 20 F0     liveness  — model query → FICHERO_6181 proves responsive
+```
+
+**Host side:** the "print queue" is the app's own buffer — nothing on the printer to clear.
+Drop pending rasters locally; the wire side only needs the above.
+
+**Live test 2026-12-29 (`probe_panic.py`)** — a 1648×200-dot page (25 mm) streamed
+credit-gated, abort fired mid-stream (chunk 1000/2061 ≈ half):
+- commands accepted; the `STOP` does not add any feed (0 mm overhead);
+- liveness right after the abort → **NO REPLY** for ~2-3 s, then **all 10 commands answer**
+  (battery 83%) — the device settles back to a usable state;
+- the ~half already streamed **looked cut short** (operator: "looks effective"), i.e. ink
+  stops near the abort point — *observed, not measured to the mm*.
+
+⇒ Use as a panic: it ends the job and returns the printer to an answerable state within a
+few seconds. Caveat: the ink-cut point was not measured precisely, and whether stale raster
+bytes can linger in the head is untested. Script: `probe_panic.py`.
+
 ## Actionable path (unchanged)
 
 - The 6181 is an A4/letter **AiYin-family** document printer, best served by a CUPS driver

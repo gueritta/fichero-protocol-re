@@ -114,6 +114,18 @@ export const CMD = {
   lujiangStop:   [0x10, 0xFF, 0xF1, 0x45],
 };
 
+// Panic / abort sequence — no dedicated cancel opcode exists; STOP ends the job and a
+// session re-seat returns the printer to an answerable state. Verified live 2026-12-29
+// (probe_panic.py): commands accepted, printer answers again after ~2-3 s. Zero feed.
+// Host side: drop any pending rasters (the "queue" is the app's buffer, not the printer).
+export const PANIC = [
+  [0x10, 0xFF, 0xFE, 0x45],            // STOP — abort the job
+  ...Array.from({length: 12}, () => 0x00), // wakeup 00 x12
+  [0x10, 0xFF, 0xFE, 0x01],            // enable — clean job state
+  [0x10, 0xFF, 0xFE, 0x45],            // STOP — close again (→ AA)
+];
+export const PANIC_LIVENESS = [0x10, 0xFF, 0x20, 0xF0]; // model query → FICHERO_6181
+
 // 6181: 1648 dots (216 mm) — the real head (width >1648 locks the printer up) ; 4777: 384 dots (200 dpi)
 // enable/stop are per-class: AiYin* uses 10 FF FE 01 / FE 45, Lujiang (DP-L1S etc.) uses
 // 10 FF F1 03 / F1 45. The job path must never mix the two pairs.
