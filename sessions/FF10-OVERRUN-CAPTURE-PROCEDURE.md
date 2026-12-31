@@ -1,11 +1,19 @@
 # FF 10 overrun capture procedure — ISSUES.md §2 (live bench path)
 
+> **Tested 2026-12-31 — NEGATIVE.** Three triggers were run on the bench 6181 (620 B
+> getter burst; a single 1648×64 raster; a 3× raster blast, 39 592 B, no throttle, no
+> credit wait) and **none produced `FF 10`**. The raster runs left the printer silent on
+> the command channel until power-cycled. So the overrun path is not the `FF 10` trigger
+> on the 6181. Result: `sessions/FF10-OVERRUN-CAPTURE-2026-12-31.md`. This procedure is
+> kept as the record of the test; the remaining leads are a *different* FF 10 condition
+> (not raw overrun), listed in §6.
+
 The four payload bytes of `FF 10 a b c d` remain undecoded (ISSUES.md §2). Static
 analysis is exhausted: the D11 Pro image has no such frame, and the 6181/A4 firmware
 image is **not obtainable** through the metaprint API (auth obtained and passed, but the
-store serves no row — `FIRMWARE-RESEARCH.md` §7.1). The one remaining path is a **live
+store serves no row — `FIRMWARE-RESEARCH.md` §7.1). The one remaining path was a **live
 capture on the bench 6181** while forcing a receive-overrun, then correlating the four
-bytes against bytes-sent. This doc is the ready-to-run procedure. Script:
+bytes against bytes-sent. This doc is the procedure. Script:
 `probes/probe_ff10_overrun.py`.
 
 ## 1. What we are trying to learn
@@ -81,11 +89,23 @@ dropped-byte counter; if it is bimodal across trigger classes, a reason bitfield
 is constant and `c d` steps by 1, a class+sequence. Record the verdict in ISSUES.md §2 and
 close it `verified` once a capture is on disk.
 
-## 6. If no `FF 10` appears
+## 6. If no `FF 10` appears — RESULT (2026-12-31): none did
 
 Do **not** widen the raster past 1648 or fuzz other frames to force it — both are unsafe.
-Record `no FF10` for the trigger classes tried (with the bytes-sent figures), and note that
-the 6181 may gate `FF 10` behind a running job (raster being consumed) rather than a raw
-credit overflow. The affirmative capture is the goal; a clean negative across both trigger
-classes still narrows ISSUES §2 (report not emitted by either path ⇒ congestion handled
-internally like the D11 Pro).
+
+What was tried and the outcome (`sessions/FF10-OVERRUN-CAPTURE-2026-12-31.md`):
+
+| run | trigger | bytes | `FF 10`? | after |
+|---|---|---|---|---|
+| 1 | dry-run burst (getters ×40) | 620 | no | ALIVE |
+| 2 | single raster 1648×64 | 13 216 | no | silent → power-cycle |
+| 3 | blast 3× 1648×64 (no throttle) | 39 592 | no | silent → power-cycle |
+
+A real unthrottled overrun (39 KB) produced no `FF 10`; the raster runs leave the printer
+silent on the command channel until reset. ⇒ the overrun path is **not** the `FF 10`
+trigger on the 6181 — congestion is handled internally (like the D11 Pro's RAM countdown).
+
+**Remaining leads for `FF 10` (not raw overrun):** a specific credit-window state, a
+status-change event (fault / cover-open / …), or a full-job context not replicated here.
+The firmware image that would name the producer is not obtainable (`FIRMWARE-RESEARCH.md`
+§7.1). ISSUES §2 stays `open` with this negative recorded.

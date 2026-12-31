@@ -130,4 +130,27 @@ Checked this pass: none of the three on-disk APKs
 `com.luckprinter.sdk_new` layer, and `recovered/` holds only 18 SDK `.java` files (no
 `BaseNormalDevice.java`), so no payload consumer exists on disk either.
 
+### Live overrun capture on the bench 6181 (2026-12-31) — tested NEGATIVE
+
+Tried path (b): force a receive-overrun on the 6181 and capture the `FF 10` report
+(`probes/probe_ff10_overrun.py`; record in `sessions/FF10-OVERRUN-CAPTURE-2026-12-31.md`).
+Three triggers, **none produced `FF 10`**:
+
+| run | trigger | bytes | `FF 10`? | after |
+|---|---|---|---|---|
+| 1 | dry-run getter burst ×40 | 620 | no | ALIVE |
+| 2 | single raster 1648×64 | 13 216 | no | **silent** → power-cycle |
+| 3 | blast 3× 1648×64, no throttle | 39 592 | no | **silent** → power-cycle |
+
+A real unthrottled overrun (39 KB in one burst) still emitted no `FF 10`. The raster runs
+also leave the printer silent on the command channel (advertising, no reply to
+`10 FF 20 F0`) until it is power-cycled — i.e. the congestion looks handled **internally**
+(like the D11 Pro's RAM countdown `0x00020086 = 0x32`, never serialised).
+
+⇒ the overrun path is **not** the `FF 10` trigger on the 6181. Remaining leads are a
+different condition — a specific credit-window state, a status-change event (fault /
+cover-open / …), or a full-job context — or the obstructed firmware image
+(`FIRMWARE-RESEARCH.md` §7.1). **Status stays `open`**, now with a tested negative on the
+overrun path.
+
 ---

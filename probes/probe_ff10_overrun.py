@@ -16,15 +16,21 @@ does not move the motor, so it is zero-paper.
 
 What triggers the overrun on this family (from the D11 Pro reverse-engineering):
 the receive ring fills and the producer's high-water path drops bytes — on the
-6181-class firmware that drop is exported as `FF 10 …` (the D11 Pro instead keeps a
-RAM countdown `0x00020086 = 50`). To reach high-water we must inject MORE bytes
-than the firmware drains between two credit windows. The reliable 6181 trigger is
-a raster job: the GS v 0 header is accepted up front (out-of-band length), then a
-single large raster exceeds the in-band credit and the device drops the excess and
-reports `FF 10`. That path moves paper, so it is OPT-IN below (--raster) and
-operator-gated; the default mode is the safe, zero-paper preamble+getter burst that
-stresses credit without printing (it may or may not produce `FF 10`, which is the
-affirmative answer the --dry-run records).
+D11 Pro that drop is a RAM countdown `0x00020086 = 50`, never serialised. This
+probe originally tested whether the 6181 instead exports that drop as `FF 10 …`.
+
+**RESULT (2026-12-31): NEGATIVE.** Three triggers were run — 620 B getter burst,
+a single 1648×64 raster, and a 3× raster blast (39 592 B, no throttle, no credit
+wait) — and NONE produced `FF 10`. The raster runs also leave the printer SILENT
+on the command channel (advertising but no reply to `10 FF 20 F0`) until it is
+power-cycled. So the overrun path is not the `FF 10` trigger on the 6181; the
+congestion looks handled internally, like the D11 Pro. Full record:
+`sessions/FF10-OVERRUN-CAPTURE-2026-12-31.md`.
+
+**Hazard for re-runs:** a raster that exceeds the credit window leaves the 6181
+unresponsive until power-cycle (advertising, no replies). The post-health check
+surfaces this as `NO REPLY`; per "persistent silence ⇒ STOP" — do not keep writing
+after that, power-cycle instead. The script stays here as the record of the test.
 
 Safety rules (unchanged, from AGENT-PROMPT.md):
   * raster width ≤ MAX_SAFE_DOTS (1648);
@@ -154,9 +160,14 @@ async def run(mode, args):
         raster = build_raster(args.width, args.rows)
         log(f"  raster: width={args.width} rows={args.rows} "
             f"total={len(raster)} bytes (paper WILL move)")
-        await client.write_gatt_char(ff02, raster, response=False)
-        c.bytes_sent += len(raster)
-        log(f"  -> GS v 0 raster  (bytes-sent={c.bytes_sent})")
+        # --blast: fire N rasters back-to-back with NO delay between writes and
+        # no credit wait, so the receive ring genuinely exceeds high-water (the
+        # single-raster run drained through the credit window and never dropped).
+        n = args.blast if args.blast else 1
+        for i in range(n):
+            await client.write_gatt_char(ff02, raster, response=False)
+            c.bytes_sent += len(raster)
+            log(f"  -> GS v 0 raster #{i+1}/{n}  (bytes-sent={c.bytes_sent})")
         await asyncio.sleep(8.0)     # let the drop + FF 10 arrive on FF01
         await c.send(STOP, "stop 10 FF FE 45")
         await asyncio.sleep(5.0)
@@ -187,9 +198,15 @@ async def main():
                     help="zero-paper credit-stress burst (default if no --raster)")
     ap.add_argument("--raster", const=True, nargs="?", default=None, type=str,
                     help="OPT-IN: send a GS v 0 raster (moves paper)")
+    ap.add_argument("--yes", action="store_true",
+                    help="confirm the raster (paper moves) without an interactive prompt; "
+                         "needed for non-interactive runs")
     ap.add_argument("--width", type=int, default=MAX_SAFE_DOTS)
     ap.add_argument("--rows", type=int, default=64)
     ap.add_argument("--rounds", type=int, default=20)
+    ap.add_argument("--blast", type=int, default=0,
+                    help="number of rasters to fire back-to-back with no delay/"
+                         "credit wait (forces real overrun); 0/1 = single raster")
     args = ap.parse_args()
 
     # hard safety clamp
@@ -216,10 +233,21 @@ async def main():
     if mode == "raster":
         print("OPT-IN raster mode: paper WILL move. Confirm printer is loaded "
               "and standing by, then press Enter (or Ctrl-C to abort).")
-        try:
-            input()
-        except (EOFError, KeyboardInterrupt):
-            return 1
+        # --yes is the explicit operator confirmation: it always skips the
+        # prompt (never block on input() when nobody is typing — being on a
+        # PTY does not mean someone will press Enter). Without --yes, prompt
+        # only when stdin is a TTY; otherwise refuse instead of hanging.
+        if args.yes:
+            print("  (--yes given: proceeding without prompt)")
+        elif sys.stdin.isatty():
+            try:
+                input()
+            except (EOFError, KeyboardInterrupt):
+                return 1
+        else:
+            print("REFUSED: --raster in a non-interactive run needs --yes "
+                  "(operator confirmation can't be prompted).")
+            return 3
 
     try:
         r = await run(mode, args)
