@@ -191,8 +191,8 @@ changed (all evidence in `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`):
   (see §12.10–§12.11).
 
 The `FF 10 a b c d` semantics (ISSUES §2) is unchanged: still blocked on a 6181/A4 firmware
-image (now gated behind auth) or a live overrun capture. No firmware row/binary obtained, no
-device touched, nothing flashed.
+image (not reachable through the API — §12.10–§12.11) or a live overrun capture. No firmware
+row/binary obtained, no device touched, nothing flashed.
 
 ---
 
