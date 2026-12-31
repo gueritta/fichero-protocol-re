@@ -797,3 +797,89 @@ carries **no information** about the 6181 either way.
   shape is now exact, but every unauthenticated call to it is rejected (staging: `KICK_OUT`
   auth required; prod: route 404). Reaching a `download_url` for `FICHERO_6181` requires a
   logged-in AiYin/IPRT account token, which this read-only pass did not obtain.
+
+### 12.8 Independent re-verification of §12 (same node, second T1 run)
+
+_Executed on macos node `core-1798182353567-92afc272e040454a9198d66a2980b059` (confirmed with
+`list_core_nodes`: `currentNodeId == target`, `reachable:true`, `canExecute:true`). READ-ONLY:
+two POSTs to the firmware route and two POSTs to the guest-login route; nothing flashed, no
+device touched. Scratch in `/tmp` only; this section is the only repo change of this pass._
+
+§12 was already present and committed (`9e45538`) when this pass started. Rather than
+re-deriving the contract, this pass **re-checked every §12 claim against the blutter output on
+disk** (`/tmp/mpb_out/asm`, 3 850 `.dart` asm files, `blutter_dartvm3.11.1_android_arm64` built
+from the reused `/tmp/blutter_clone`) and re-ran the authoritative probe. **Every claim in
+§12.1–§12.7 reproduces.** No correction is needed; the additions below are (i) the verification
+itself and (ii) one new negative on the auth route.
+
+**12.8.1 Tool path confirmed.** `blutter` (prebuilt from the reused partial clone; the
+dartvm static lib `/tmp/blutter_clone/build/dartvm3.11.1_android_arm64/libdartvm3.11.1_android_arm64.a`
+had finished, blutter linked in 22 ninja edges). `/tmp/mpb_run.log` records
+`Dart version: 3.11.1, Snapshot: 78da37fed6bf1489361a312568249f3f, Target: android arm64`,
+`libapp is loaded at 0x109c74000`. **No Dart VM was compiled from source in this pass**, and
+**no capstone/strings fallback was needed**. Output: `objs.txt` 4 588 753 B, `pp.txt`
+14 859 018 B, `asm/` over 223 libraries.
+
+**12.8.2 Contract re-verified line-by-line against the asm:**
+
+| §12 claim | re-checked evidence |
+|---|---|
+| single `/api/v1/firmware/latest` call site | `asm/metaprint/utils/app_res.dart:9059`, `0x1b8f594 r16 = "/api/v1/firmware/latest"`, inside `AppRes::_loadUpdateDeviceVersion` at `0x1b8f358` (size `0x2d0`) |
+| body keys, in order | same file, `0x1b8f4c8 "modes"`, `0x1b8f4e4 "sn"`, `0x1b8f500 "name"`, `0x1b8f518 "model"`, `0x1b8f530 "firmware"`, `0x1b8f54c "nn"`, `0x1b8f568 "mac_address"` — each feeding `[]=()` (`__Map&…&_LinkedHashMapMixin::[]=`) |
+| `modes` is an array literal | `0x1b8f48c "TIP"` / `0x1b8f498 "FORCE"` → `AllocateArray` → `AllocateGrowableArray`, inserted under `"modes"` |
+| guard: 3 device strings must be non-empty | `0x1b8f3a4` loads `field_2b` (model), `0x1b8f3b4` `field_27` (printerVersion), `0x1b8f3c4` `field_2f` (nn); each `cbz` on the string length jumps to `0x1b8f3d4`, which returns an empty `VersionBean` |
+| method POST | `0x1b8f5b4 bl #0x1428c5c NetClient::post`; `asm/metaprint/net/net_client.dart:2978` `0x1428e48 r16 = "POST"`; and `NetClient::request` defaults `method = "Get"` at `0x112d2ac` (`SetupParameters(…, dynamic method = "Get" …)` at `0x149e900`) — so the `post` literal is decisive |
+| named args | `0x1b8f5ac r4 = const [0x1, 0x5, 0x5, 0x2, data, 0x3, mapper, 0x4, showErrorToast, 0x2, null]` |
+| response model | `0x1b8f584 TypeArguments: <VersionBean>`; the closure at `0x1b8f628` calls `VersionBean::VersionBean.fromJson` (`0x1561318`) |
+| base URL | `asm/metaprint/net/net_client.dart:2747` `0x1155cc4 r0 = "https://cprint-api.iprtapp.com"` (tail of `NetClient::baseUrlCloudPrint`) |
+| headers | `asm/metaprint/net/net_interceptor.dart`: `0x1e61f08 "x-locale"`, `0x1e61f30 "x-locale-fallback"` with `0x1e61f38 r3 = "en_US"`, `0x1e61fb8 "x-time"` fed by `TimeUtil::now_timestamp()` ÷ `0x3c` (60), `0x1e61fe0 "x-platform"` with `0x1e61fe8 r3 = "APP"`, `0x1e6202c "x-app-version"` with `0x1e62018 r3 = "2.6.6"` fallback, `0x1e62090 "x-device-info"` from `NetInterceptor::convertData(AppUtil::_deviceInfo)`, `0x1e620d8 "Authorization"` from `CacheUtil::getToken()` **guarded by `cbz` on the token length at `0x1e620ac`**, `0x1e62110 "x-session-id"` guarded by `cbz` at `0x1e620f8` |
+| no sign/nonce/hmac | grep over `asm/metaprint/net/` for `x-sign`/`sign`/`x-nonce`/`nonce`/`HmacSHA`/`secret`: **zero hits**. The only `"sign"` hits in the whole `asm/metaprint` tree are `bean/traffic_4g_order_bean.dart:538` and `utils/record_util.dart:8233/10178` — unrelated features |
+| `featureapiversion` is a local key, not wire | `asm/metaprint/utils/app_res.dart:3001` `0x1466894 r1 = "featureapiversion"` → `AppRes::loadDictData` (`0x1430094`), result compared to `0x1466948 r16 = "v3"` (the `AppRes._featureApiV3Cache` `Map<String,bool>`, declared `app_res.dart:12`, offset `0x217c`). Never placed into any header map or body map |
+| `VersionBean` fields | `asm/metaprint/bean/version_bean.dart`: `id`, `ctime`, `cuid`, `cuname`, `version`, `platform`, `state`, `time_release`, `level`, `remark`, `link`, `app`, `content`, `mode`, `tip_frequency`, `firmware` — note **`link`** is the download field here, **no `download_url`** in `VersionBean`; `download_url`/`modelId` belong to `FirmwareBean` (the cloud-device flow) |
+
+**12.8.3 Probe re-run (this pass, one POST each, no token):**
+
+| Request | Status / body |
+|---|---|
+| `POST https://coreprint-api-stg.iprtapp.com/api/v1/firmware/latest`, headers `x-platform: APP`, `x-app-version: 2.6.6`, `x-locale: en_US`, `x-locale-fallback: en_US`, `x-time: <epoch_s/60 = 29979121>`, body `{"modes":["TIP","FORCE"],"sn":"SN0000000001","name":"FICHERO A4","model":"FICHERO_6181","firmware":"1.0.0","nn":"AA:BB:CC:DD:EE:FF","mac_address":"AA:BB:CC:DD:EE:FF"}` | **400** `{"err":1,"code":"KICK_OUT","msg":"请登入账户"}` |
+| `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest` (same body/headers) | **404** `Not Found` |
+
+Identical to §12.5 — the parameter shape is accepted and the handler stops at the auth check.
+
+**12.8.4 NEW negative — the credential-free token path is closed too.** §12.6 named the blocker
+as "an authenticated account token", which left open whether an anonymous token was obtainable
+(the app has a guest-login). It is **not**:
+
+| Item | Evidence |
+|---|---|
+| guest-login route exists in the app | `asm/metaprint/utils/user_util.dart:1129` `UserUtil::login_guest` (`0x174e37c`), `0x174e468 r16 = "/api/v1/auth/login-guest"`, body map `0x174e408 "identify"` (a **client-generated UUID** — `LoadStaticField(0x1e30)`, written with `Instance_Uuid` at `asm/metaprint/utils/app_util.dart:8410–8413`) + `0x174e420 "salt"` = `"1"`; result is a `LoginBean` → `CacheUtil::setToken` (`0x112ea08`) |
+| probe, staging | `POST https://coreprint-api-stg.iprtapp.com/api/v1/auth/login-guest` with `{"identify":"<random uuid>","salt":"1"}` → **400** `{"err":1,"code":1,"msg":"系统配置错误, 请联系管理员"}` |
+| probe, prod | `POST https://cprint-api.iprtapp.com/api/v1/auth/login-guest` (same body) → **404** `Not Found` |
+
+So the only token source that needs no credentials is **server-side disabled** on staging
+("system configuration error, contact admin") and the route is **absent** on prod. Every other
+`/api/v1/auth/*` route in the app (`login`, `code-login`, `one-click-login`, `third-login`,
+`third-login-check`, `exist`, `reset-password`) requires a real account. No other credential-free
+token endpoint exists in the binary (`/api/v1/device-app/files/upload-token` needs auth,
+`/api/v1/dictionary/picker` returns data not tokens).
+
+**12.8.5 Verdict of this pass — §12 stands, blocker narrowed to one sentence.**
+
+- The §12 contract is **confirmed exactly**: `POST /api/v1/firmware/latest`, base
+  `https://cprint-api.iprtapp.com` (overridable via `hostCustom`/`hostCloudPrint`), JSON body
+  `{modes:["TIP","FORCE"], sn, name, model, firmware, nn, mac_address}` populated from
+  `AppUtil.curDevice`, headers `x-locale`, `x-locale-fallback: en_US`, `x-time: epoch_s/60`,
+  `x-platform: APP`, `x-app-version: 2.6.6`, `x-device-info`, plus `Authorization` (omitted when
+  empty) and `x-session-id` (omitted when empty); response `VersionBean` whose download field is
+  **`link`**. No sign/nonce/hmac; `featureapiversion` is a local dictionary toggle compared to
+  `"v3"` and is never sent.
+- **Is a FICHERO_6181 firmware image obtainable? NO — not without a logged-in account.**
+  The exact missing piece is **one valid `Authorization` token issued by
+  `/api/v1/auth/login` for a real AiYin/IPRT account** (or an `x-session-id` session). The guest
+  route that would have avoided credentials is disabled server-side (`系统配置错误`), and the
+  prod host does not expose either route. No firmware row, no `link`/`download_url`, and no
+  `.bin` was obtained by any probe in this or the previous pass; nothing was flashed, no device
+  was written.
+- The remaining gap is therefore **not** a reverse-engineering gap — the request contract is
+  fully recovered and byte-evidenced — it is an **account/authentication** gap that a read-only
+  pass cannot close.
