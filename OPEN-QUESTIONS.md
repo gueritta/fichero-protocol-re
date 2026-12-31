@@ -162,8 +162,12 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
 - Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
   select (flashSel + start/end). Bootloader audit (`sessions/AUDIT-BOOTLOADER-2026-12-29.md`
   §1): type-3 "flash range" payload **Correct** (flashSel, start u32 BE, end u32 BE; 9-byte
-  payload), but the audit never adjudicates the 0xMH "prepare erase" naming — unresolved; keep
-  the no-fuzz warning.
+  payload). **Adjudicated 2026-12-31 — verdict (c): undecidable from what is on disk**, see
+  the audit's §10 "type-3 naming adjudication". The payload is definitely a `[start, end)`
+  window (`DataOperate.startAddr`/`endAddr`, the same pair reused for the type-6 checksum);
+  whether the bootloader erases on receipt has no witness here (no 6181/D11s bootloader image,
+  no type-3 capture, 0xMH's label carries no anchor). Keep the no-fuzz warning — it holds
+  under either reading.
 - `10 FF 04` label — SDK name `setRecoveryLuck`; 0xMH calls it "factory reset". Our 6181
   test (2026-12-29): it **replies `OK`** and does not recover an over-width lock-up; it is a
   recovery command, not a factory reset, and not a lock-up reset. Treat as recovery, not reset.

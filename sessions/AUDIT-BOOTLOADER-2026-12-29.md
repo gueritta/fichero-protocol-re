@@ -412,3 +412,102 @@ that don't match the live dump, a `flashSel` that is always zero, and an image-i
 about. None of those make the doc unusable; all of them will cost an implementer time, items 1
 and 4 will cause a silent hang rather than an error, and the missing integrity note will cause
 someone to over-trust the update channel. Fix 1 and 4 first.
+
+---
+
+## 10. type-3 naming adjudication (0xMH "prepare erase" vs our "flash range")
+
+Appended 2026-12-31 (same day as the FF10 follow-ups). Section 1 above blessed the type-3
+*payload* ("Correct") but never ruled on the *name*; this closes the OPEN-QUESTIONS § P2
+bullet "Bootloader type 3 semantics".
+
+**Verdict: (c) — not decidable from what is on disk.** One thing *is* decidable from the smali,
+and it is worth stating on its own: the type-3 payload is exactly
+`DataOperate.startAddr` (u32 BE) + `DataOperate.endAddr` (u32 BE) + the file length-derived
+`endAddr` — a **[start, end) flash window**, nothing erased is ever *named* or *acknowledged*
+in this path. Whether the bootloader (which we cannot read here) erases that window when it
+receives the frame is not established by any file in this workspace.
+
+### What the SDK actually does with type 3 [seen]
+
+`recovered/latest/sources/luckprinter/sdk_new/device/aiyin/firmupdate/UpdatePrinterESC.java`,
+in `update(DataOperate)`, immediately after the second type-2 exchange:
+
+```java
+byte[] bArr = new byte[9];
+bArr[0] = dataOperate.getFlashSel();
+DataAnalyzeESC.Uint32ToByte(bArr, 1, dataOperate.getStartAddr());
+DataAnalyzeESC.Uint32ToByte(bArr, 5, dataOperate.getEndAddr());
+byte[] r = sendComm((byte) 3, bArr);
+… if (DataAnalyzeESC.getType() == 3) { /* → type-4 loop */ }
+else return 7;                                  // type-3 fail = 7
+```
+
+- 9-byte payload = 1 byte `flashSel` + 2 × u32 BE (`startAddr`, `endAddr`); the same buffer is
+  reused verbatim for type 6 (checksum) — so whichever semantics the range has, *type 3 and
+  type 6 are the same parameter set*.
+- The two u32 BE are `DataOperate.ReadFile()`'s fields: `startAddr = i` (the `setStartAddress`
+  argument, default `R.id.background` — audit §3), `endAddr = i + bArr.length`. I.e. **the
+  same `[start, start+len(image))` window also bounds the type-6 checksum**
+  (`check += (b & 0xFF)` over exactly `bArr.length` bytes, `DataOperate.java`).
+- **Positive evidence the frame selects/describes a range and not an erase:** no byte in the
+  type-3 payload is an erase size / block count / opcode; the only parameters are the start
+  and end of the region that type 6 then sums. A "prepare erase" whose only arguments are the
+  same window that is later checksummed would have no way to be told *how much* to erase.
+  (Counter-argument, stated plainly: an erase can be inferred from a range — flash geometry
+  gives the rest — so this is evidence, not proof.)
+- **What the SDK does *not* do:** after the type-3 reply it does **not** wait for an erase
+  to complete, does not read back or blank-check, and does not poll. It goes straight into the
+  type-4 packet loop (`sendComm(4, data)`), so the erase (if any) must be complete before the
+  type-3 reply. That is consistent with *either* name and contradicts neither.
+- No other reference to type 3 exists in the recovered SDK: `DataAnalyzeESC` only parses the
+  frame (type @ [6], payload from [12]) and compares `getType()`; `AiyinFirmwareUpdater` only
+  wires `doUpdateFirmware → UpdatePrinterESC.startUpdate()`.
+
+### What 0xMH says, and how much weight it carries
+
+`COMMUNITY-0xMH-D11S-AUDIT.md`, claim row: *"our PROTOCOL-BOOTLOADER.md. Wording differs: they
+say type 3 = 'prepare erase', our smali read = flash-range select (flashSel+start/end). Same
+opcode; keep our no-fuzz warning."* — that doc records the claim but **never quotes an anchor
+for it** (no smali method, no capture, no firmware address), and the 0xMH D11s doc is elsewhere
+in the same table row-for-row *hardware-verified* (enable/stop, battery, status bits, error
+bits), which is exactly why the one unanchored label is worth this much suspicion.
+
+Nothing is wrong with assuming an erase happens somewhere in the sequence — in practice
+`erase → type-4 data → type-6 checksum → type-7 finish` is the shape of every Yichip-family
+OTA we do have (vendor `usb_ota.c`: `SectorErase`+`FLASH_Write` per 4 KB page; YC3123
+`0x55`/`0xAA` end status). But that shape is an *external analogue*, not evidence about this
+bootloader.
+
+### What is missing (why (c), not (a) or (b))
+
+1. **The bootloader handler is not on disk.** The only firmware image we hold is the D11 Pro
+   application (`ref-aiyin-d11pro-2.3.4-firmware-audit.json`) — its `10 FF` dispatch
+   (`0x0102e98e`, `0x0102717c`, `0x010272be`, `0x0102a588`) covers normal-mode `FE`/`FF`/`20`
+   and never reaches the `1B 10` type-2/3/4/6/7 OTA; §5.2 already says the same for the
+   type-2 reply. No 6181 image exists (`FIRMWARE-RESEARCH.md` §7.1), and the `1B 10`
+   bootloader is OEM/LuckJingle, not a published Yichip protocol (`FIRMWARE-RESEARCH.md`
+   §6); the Yichip SDK sources we have describe a *different* OTA dialect (`ABxCx`, CRC32,
+   double-bank) and are only a model, not a witness.
+2. **There is no capture of a type-3 exchange.** The live facts stop at the type-2 hello
+   (`PR:BOOT_MODE`, 13 B); probes deliberately stop after stage 1 (`probes/probe_bootloader*.py`:
+   "never sends type 3/4/6/7"). Type-3 is not hardware-observed on this unit.
+3. **Even the 6181-vs-D11s identity of the bootloader is unproven** — the naming came from a
+   D11s doc, our payload from the 6181 app's SDK; the payload happens to be byte-identical.
+
+### Consequences for the docs (and the one thing to keep)
+
+- Wire meaning: keep `PROTOCOL-BOOTLOADER.md` row 3 as "flash range (flashSel, startAddr u32 BE,
+  endAddr u32 BE)" and keep it marked as the *payload*, not a verb. Whether the receiver
+  erases is the open half.
+- **The no-fuzz rule stands regardless.** If the frame is only a range select, sending type 3
+  is still unrecoverable-looking (the following type-4 writes would land in flash whose state
+  we do not control); if it is an erase, fuzzing it erases flash. Either reading gives the
+  same rule, and the audit's §5.3 remark ("no type is known-safe to fuzz") applies to type 3
+  with the added force that **the ambiguity itself makes type 3 the frame that could erase a
+   64 KB / 4 K block from the very first fuzzed frame**.
+- To close the question if anyone wants to: the only static route is a 6181 image with the
+  bootloader in it (or a D11s image, since 0xMH got the label from one); the live route is a
+  write-free probe — send only type 2, then a type-3 with `start == end` (zero-length range) —
+  but that is still a type-3 send, so it needs an explicit safety sign-off and does not ship
+  in the probes as they stand.
