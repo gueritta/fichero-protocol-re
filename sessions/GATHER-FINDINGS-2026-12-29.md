@@ -184,11 +184,11 @@ changed (all evidence in `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`):
   `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization` (when cached),
   `x-session-id` — no sign/nonce/HMAC. This **refutes** §10's (and §9's) GET + query-param
   read on every axis.
-- **Blocker for the actual `.bin`:** an **authenticated `Authorization` token**. The staging
-  handler (`coreprint-api-stg.iprtapp.com`) accepts the param shape and returns
-  `KICK_OUT / 请登入账户`; the prod gateway 404s the route. So no `download_url`, no firmware
-  binary, reachable anonymously — the 6181 image question is now **"requires a login"**, not
-  "doesn't exist".
+- **Blocker for the actual `.bin`:** **not the token.** The authenticated call returns
+  `{"err":0}` with **no `data`** for every model (incl. `FICHERO_6181` and nonsense
+  `unknown-model-xyz`), so the `.bin` is not reachable even with a valid `Authorization`
+  token — the blocker is the absence of any served firmware record to this account class
+  (see §12.10–§12.11).
 
 The `FF 10 a b c d` semantics (ISSUES §2) is unchanged: still blocked on a 6181/A4 firmware
 image (now gated behind auth) or a live overrun capture. No firmware row/binary obtained, no
@@ -220,7 +220,7 @@ not close with a firmware image — it closed by proving the last step needs a h
   exists, the overrun path is an internal congestion latch that never serialises, and the
   vendor SDK (`BaseNormalDevice.isDiscardingDataReport`) only tests
   `len==6 && b[0]==0xFF && b[1]==0x10` and never reads `b[2..5]`. Missing evidence: a
-  6181/A4 image (now gated behind the token above) or a live capture with forced overrun.
+  6181/A4 image (not reachable through the API — §12.10–§12.11) or a live capture with forced overrun.
   Full record `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; `ISSUES.md` §2 updated in place.
 
 Nothing was obtained, flashed or written to any device by either pass. No 6181 image exists on

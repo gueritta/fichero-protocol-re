@@ -377,7 +377,8 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 
 - The AiYin/IPRT firmware request contract is **resolved and byte-evidenced** (T1,
   `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12, re-verified §12.8):
-  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` (the live host the app and
+  the authenticated probe use; `cprint-api` / `coreprint-api-stg` are the staging/404 tenants), JSON body
   `{"modes":["TIP","FORCE"],"sn":…,"name":…,"model":"FICHERO_6181","firmware":…,"nn":…,"mac_address":…}`,
   headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch seconds ÷ 60),
   `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization` (omitted when
