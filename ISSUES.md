@@ -153,4 +153,28 @@ cover-open / …), or a full-job context — or the obstructed firmware image
 (`FIRMWARE-RESEARCH.md` §7.1). **Status stays `open`**, now with a tested negative on the
 overrun path.
 
+### Credit-window + fault/status-change paths tested NEGATIVE (2026-12-31)
+
+The two remaining non-firmware leads were each probed and came back negative for
+`FF 10 a b c d`:
+
+- **C2 — credit-window starvation** (`probes/probe_ff10_credit.py`, §7.3 record
+  `sessions/FF10-OVERRUN-CAPTURE-PROCEDURE.md` §7.6): 20 getter rounds, credit balance
+  only rose (7→151, never approached 0 — getters aren't credit-gated), no `FF 10`. The
+  condition C2 needed (drive the balance to 0 while armed) was never reached; this is a
+  negative for the *getter* variant only.
+- **C1 — fault / status-change** (`probes/probe_ff10_c1.py --event cover-open`, §7.4
+  record `sessions/FF10-C1-COVER-OPEN-2026-12-31.md`): the cover-open transition
+  emitted a bare `FF01 06` status byte (and `10 FF 40` answered `06`, vs a bare `00`
+  during idle getters) — the device signals the change, but **not** via the 6-byte
+  `FF 10 …` frame.
+
+Per §7.5 of the procedure: with raw overrun (§6), credit-window (C2) and cover-open fault
+(C1) all tested and all negative, the remaining artefact is the **unobtainable firmware
+image** plus a **full-job context** (a real print with a mid-job fault) that none of these
+probes replicate. **Status stays `open`** with three tested negatives on record. The only
+recourse for a positive is (a) a privileged-account / factory-firmware route to a 6181/A4
+`.bin` (§7.1), or (b) a fault fired *during* an actual print job — neither is reachable
+from the current bench/hardware posture.
+
 ---

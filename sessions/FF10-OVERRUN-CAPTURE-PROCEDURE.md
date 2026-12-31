@@ -364,3 +364,37 @@ raster blasts go silent without `FF 10`).
 No `FF 10` ✗, no latch read ✗, credit never approached zero. ISSUES.md §2 stays
 `open`; no ISSUES edit was made (per the ownership rule, only on a capture).
 Remaining leads unchanged from §7.5: the firmware image, or a full-job context.
+
+### 7.7 C1 result (2026-12-31) — cover-open fault, NEGATIVE on FF 10
+
+**Ran §7.4 on the bench 6181 — NEGATIVE: no `FF 10 a b c d` on the cover-open
+transition.** Script `probes/probe_ff10_c1.py --event cover-open --read-status`;
+record in `sessions/FF10-C1-COVER-OPEN-2026-12-31.md`.
+
+Pure observation (nothing sent but `10 FF 20 F0` and, once, `10 FF 40`); operator opened
+then closed the cover on cue. Printer stayed healthy end-to-end (`FICHERO_6181` on pre /
+baseline / fault-state / post health; no power-cycle needed).
+
+| phase | observed | `FF 10`? |
+|---|---|---|
+| connect | FF03 `01 07` / `02 b9 00` / `01 03` | — |
+| baseline | `FICHERO_6181` | — |
+| **cover open** | **FF01 `06`** (one bare status byte) + FF03 `01 03` | **none** |
+| `10 FF 40` | FF01 `06` (single byte) | — |
+| restore | `FICHERO_6181` | **none** |
+
+**Two incidental findings:**
+
+1. The cover-open transition emits a bare **`FF01 06`** — a 1-byte status notification,
+   not the 6-byte `FF 10 …` and not a 2-byte `FF nn`. So the printer *does* signal a
+   status change, just not via the "discarding data" frame.
+2. **`10 FF 40` answered `06`** here, whereas the C2 Phase B probe (§7.6) saw a bare `00`
+   from the same getter. `10 FF 40` is therefore **not** fixed-silent: it returned `00`
+   during idle getter traffic and `06` during an observed cover-open — a live status/state
+   byte rather than a no-op.
+
+**Verdict: C1 (fault/status-change), cover-open variant — refuted as the `FF 10`
+trigger.** The device notifies a status change (bare `0x06`) but does not emit
+`FF 10 a b c d` on it. Left untested in C1: the `paper-out` transition (other `--event`),
+and a fault during an in-flight job (the full-job context §7.5 names as the remaining
+artefact).
