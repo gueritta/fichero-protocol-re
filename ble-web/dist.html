@@ -148,6 +148,104 @@
 // Source of truth: PROTOCOL-6181.md / PROTOCOL-4777.md (smali-derived).
 // Every byte here is [seen] in the vendor app or verified on hardware.
 
+// --- FF03 credit flow control (image stream) ------------------------------------------
+// Sources: OPEN-QUESTIONS.md § "P0 — credit flow control (FF03)" and PROTOCOL-6181.md § "Flow
+// control — credit protocol" (+ PROTOCOL-TRANSPORT.md § characteristics: FF01 + FF03 both
+// subscribed). Live 2026-12-29: FF03 delivers `01 07` (credit +7) and `02 b9 00` (MTU 185) at
+// connect; a 1648x64 page (13 192 B = 660 chunks of 20 B) ran with no stall, 224 rolling
+// `01 03` grants, min balance before a chunk write = 1, stop ack AA. Rules implemented here:
+//   * a grant is exactly `01 NN` (2 bytes) -> credit += NN  (vendor: credit += NN & 0xFF);
+//   * `02 lo hi` is the MTU announcement (LE16), NOT a credit — never counted as one;
+//   * one chunk costs 1 credit and is 20 B; the sender keeps 1 credit in reserve, so a chunk
+//     may only go out while credit > 1 and consumes 1 (vendor: packs = min(packs, credit-1));
+//   * credit starts at 0 on connect/disconnect and waits for the first `01 NN`;
+//   * no grant -> wait, abort after 30 000 ms (vendor: 0x6FC23AC00 ns timeout);
+//   * pacing is credit-driven only — no fixed delay (OPEN-QUESTIONS: "not to add a delay").
+// `01 NN` is accepted from either notify channel: the docs record the grant on FF03, and
+// PROTOCOL-6181.md § Flow control ¶4 leaves the delivering UUID open.
+const FF03 = {
+  grant: 0x01, // 01 NN        -> credit += NN
+  mtu:   0x02, // 02 lo hi     -> MTU (LE16) = lo | hi<<8, e.g. 02 B9 00 = 185
+};
+const CREDIT = {
+  CHUNK: 20,          // 0x14 — the vendor's splitWriteNum: one chunk = one credit
+  RESERVE: 1,         // credits the sender must still hold after taking one
+  TIMEOUT_MS: 30000,  // wait-credit abort, 0x6FC23AC00 ns
+};
+
+// Decode one FF03 notification. Returns null for anything that is not a frame we count.
+function decodeCredit(bytes) {
+  if (!bytes || bytes.length < 2) return null;
+  if (bytes[0] === FF03.grant) return { kind: 'grant', n: bytes[1] & 0xff };
+  if (bytes[0] === FF03.mtu && bytes.length >= 3) {
+    return { kind: 'mtu', mtu: bytes[1] | (bytes[2] << 8) }; // lo | hi<<8
+  }
+  return null;
+}
+
+// Sender-side credit gate. `notify(bytes)` is wired to the BLE notify callback (FF01/FF03),
+// `write(bytes)` to the write characteristic (FF02) — one call per 20 B chunk, write-with-
+// response, no added delay.
+function creditSender({ notify, write, timeoutMs = CREDIT.TIMEOUT_MS }) {
+  const st = { credit: 0, mtu: null, sent: 0, chunks: 0, minBalance: Infinity, lastGrantAt: null,
+               aborted: false, reason: '' };
+  const waiters = [];
+  const wake = () => { for (const w of [...waiters]) w(); }; // each re-checks the balance
+
+  notify((bytes) => {
+    const f = decodeCredit(bytes);
+    if (!f) return;
+    if (f.kind === 'grant') {
+      st.credit += f.n;                       // credit += NN
+      st.lastGrantAt = Date.now();
+    } else {
+      st.mtu = f.mtu;                         // MTU announce — not a credit
+    }
+    wake();
+  });
+
+  // Blocks until credit > RESERVE (one chunk can go out and 1 credit stays reserved).
+  const waitCredit = () => new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      const i = waiters.indexOf(check);
+      if (i >= 0) waiters.splice(i, 1);
+      resolve(ok);
+    };
+    const t = setTimeout(() => finish(false), timeoutMs);   // 30 s abort
+    const check = () => { if (st.credit > CREDIT.RESERVE) finish(true); };
+    waiters.push(check);                      // re-checked on every grant
+    check();                                  // and immediately, without waiting
+  });
+
+  // Image stream, credit-gated. Resolves to {aborted, reason, sent, chunks, minBalance}.
+  async function send(bytes) {
+    for (let off = 0; off < bytes.length; off += CREDIT.CHUNK) {
+      if (!(await waitCredit())) {
+        st.aborted = true;
+        st.reason = `no credit for ${timeoutMs} ms at chunk ${st.chunks}/${Math.ceil(bytes.length / CREDIT.CHUNK)} (balance ${st.credit})`;
+        break;
+      }
+      st.minBalance = Math.min(st.minBalance, st.credit); // balance before the chunk write
+      st.credit -= 1;                                     // one chunk = one credit
+      const slice = bytes.subarray(off, off + CREDIT.CHUNK);
+      await write(slice);
+      st.sent += slice.length;
+      st.chunks += 1;
+    }
+    return { aborted: st.aborted, reason: st.reason, sent: st.sent, chunks: st.chunks,
+             minBalance: st.minBalance, credit: st.credit, mtu: st.mtu };
+  }
+
+  return { notify, send, state: st, credit: () => st.credit, mtu: () => st.mtu, reset: () => {
+    st.credit = 0; st.mtu = null; st.sent = 0; st.chunks = 0; st.minBalance = Infinity;
+    st.lastGrantAt = null; st.aborted = false; st.reason = '';
+  } };
+}
+
 // All bytes below are [seen] in the vendor smali (BaseNormalDevice unless noted) and/or
 // hardware-verified on the 6181. Sources: PROTOCOL-6181.md, COMMUNITY-0xMH-D11S-AUDIT.md,
 // COMMUNITY-CHIARA-DP-L1S-AUDIT.md.
