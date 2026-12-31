@@ -161,3 +161,35 @@ Both follow-ups ended negative for missing evidence. Neither changes §2's botto
 Missing evidence to close either: a **6181/A4 firmware image** (or a live `FF 10` wire capture
 under a forced overrun), and a fetchable metaprint APK/XAPK. Neither exists as of this
 addendum.
+
+---
+
+## 8. ADDENDUM (2026-12-31, Q1/Q2/T1 + docs reconcile) — the metaprint OTA path is RESOLVED; firmware payload blocked only on auth
+
+This supersedes §7's "endpoint still unknown" for the metaprint OTA question. Summary of what
+changed (all evidence in `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`):
+
+- **The APK/XAPK was obtained** (§9, commit `16f513d`): the earlier Cloudflare dead-end was a
+  *host* problem, not a hard block. `apkpure.net` → `d.apkpure.net` → `data.winudf.com`
+  (Tencent COS) serves the bytes to a plain Mac `curl` with a browser UA + `apkpure.net`
+  Referer. metaprint 2.6.6 XAPK = 218 666 200 B, sha256 `4bcaaad0…`.
+- **The model key is `FICHERO_6181`** (§11, commit `b72a8bc`), correcting the earlier §9.3
+  claim that the catalogue "does not list FICHERO": `all_machine.json` (byte-identical in
+  `com.aiyin.metaprint` and `com.aiyin.corecreate`) contains `FICHERO_6181` (A4) and
+  `FICHERO_5836` (SIGN). The earlier grep missed it.
+- **The exact request contract** (§12, commit `9e45538`, via blutter decompile of the Dart AOT):
+  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address` (response `VersionBean`);
+  headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch/60),
+  `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization` (when cached),
+  `x-session-id` — no sign/nonce/HMAC. This **refutes** §10's (and §9's) GET + query-param
+  read on every axis.
+- **Blocker for the actual `.bin`:** an **authenticated `Authorization` token**. The staging
+  handler (`coreprint-api-stg.iprtapp.com`) accepts the param shape and returns
+  `KICK_OUT / 请登入账户`; the prod gateway 404s the route. So no `download_url`, no firmware
+  binary, reachable anonymously — the 6181 image question is now **"requires a login"**, not
+  "doesn't exist".
+
+The `FF 10 a b c d` semantics (ISSUES §2) is unchanged: still blocked on a 6181/A4 firmware
+image (now gated behind auth) or a live overrun capture. No firmware row/binary obtained, no
+device touched, nothing flashed.

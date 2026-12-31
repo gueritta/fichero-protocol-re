@@ -105,19 +105,20 @@ are **not** the SDK's own density/speed path.
 Two items were worked on 2026-12-29 and came back **negative for want of the evidence**, not
 closed. Neither is a test to run here; both need a source we cannot reach from the Mac.
 
-- **AiYin MetaPrint (`com.aiyin.metaprint`) OTA endpoint — still unknown.** The app exists
-  (APKPure v2.6.6, 2026-12-20; every build 1.8.3–2.6.6 is an **XAPK**, no plain APK) and its
-  backend is a real, separate host — `metaprint-api.iprtapp.com`, seen in the app's
-  privacy-policy URL on the Play listing — **not** the LuckJingle APIs. But no APK/XAPK
-  **bytes** are obtainable from this Mac: Cloudflare's bot challenge 403s the byte-serving
-  hosts (`d.apkpure.com`, `download.apkpure.com`) for `curl`, the built-in fetcher and the
-  remote Playwright host alike, and the `cf_clearance` cookie from the page zone does not
-  transfer to the separate CDN zone. No dex, no sha256, no endpoint grep; path guessing on
-  `metaprint-api.iprtapp.com` confirmed nothing (404/500 on every guess). Unblocks via: a
-  non-Cloudflare mirror, a headed browser *on the Mac*, the vendor's own distribution, or
-  `adb pull` from a phone with the app installed. Evidence:
-  `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §7 (the host) and §8 (T1: per-host
-  results, what unblocks it).
+- **AiYin MetaPrint (`com.aiyin.metaprint`) OTA endpoint — RESOLVED 2026-12-31 (APK obtained;
+  contract recovered).** The earlier "still unknown" state is superseded. The XAPK was obtained
+  via the unblocked `apkpure.net` → `d.apkpure.net` → `data.winudf.com` (Tencent COS) door
+  (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9), and blutter decompiled its Dart AOT
+  to recover the exact call (§12). The real surface is **not** `metaprint-api.iprtapp.com` — it
+  is `https://cprint-api.iprtapp.com` with **`POST /api/v1/firmware/latest`** (JSON body keys
+  `modes`,`sn`,`name`,`model`,`firmware`,`nn`,`mac_address`; response `VersionBean`), plus
+  `POST /api/v1/firmware/upgradeN`. `featureapiversion` is a local dict toggle, not a wire
+  param. The model key for the FICHERO is **`FICHERO_6181`** (present in the shared AiYin
+  `all_machine.json`; §11 corrects §9.3). **Remaining blocker: an authenticated `Authorization`
+  token** — the staging host (`coreprint-api-stg.iprtapp.com`) accepts the param shape but
+  returns `KICK_OUT / 请登入账户`, and the prod host 404s the route, so no `download_url`/firmware
+  `.bin` is reachable anonymously. Evidence: `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
+  §9 (APK/byte path), §11 (siblings + `FICHERO_6181` key), §12 (blutter contract).
 
 - **`FF 10 a b c d` payload bytes — still undecoded; the D11 Pro image does not contain the
   frame.** T3 disassembled `NN0000007_D11Pro_V2.3.4` and found the D11 Pro emits only a
