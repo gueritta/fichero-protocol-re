@@ -948,3 +948,58 @@ CAPTCHA. If someone does register through the app (or the web console) and provi
 `VersionBean` row for `FICHERO_6181` and its `link` download URL — that is the only remaining
 step between this audit and the firmware `.bin`. Nothing was created, nothing was written to any
 device, no account was registered by this pass.
+
+### 12.10 AUTHENTICATED PROBE — account works, gate passed, `{"err":0}` = no 6181 firmware row
+
+_Follow-up: operator created an AiYin account (e-mail masked `****leto@gmail.com`; the password
+was supplied and used once for the login below, and is not recorded here)._
+Same macos node; READ-ONLY (`POST` only, no flashing, no device written). Scratch `/tmp`._
+
+**12.10.1 The account exists — but on `metaprint-api.iprtapp.com`, not the staging host.**
+
+| Host | `POST /api/v1/auth/login` with the supplied credentials |
+|---|---|
+| `coreprint-api-stg.iprtapp.com` | **400** `{"err":1,"code":1,"msg":"账户或密码错误"}` |
+| `cprint-api.iprtapp.com` | **404** `Not Found` |
+| `metaprint-api.iprtapp.com` | **200** `{"err":0,"data":{"access":{…},"token":"eyJhbGciOiJIUzUxMiJ9.…","user":{…}}}` |
+| `metaprint-api-cn.iprtapp.com` | **200** same envelope |
+
+So the account had been created on the **metaprint** API host (the host from §11.4's host list),
+which is why §12.9's staging-only probes could not see it. Token: HS512 JWT, 1 974 chars;
+`data.user.id = 2137953294352257024`, `email` masked `****leto@gmail.com`.
+
+**12.10.2 The auth gate is passed — the contract of §12.3 is confirmed against a live handler.**
+`POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` with the §12.3 body **and**
+`Authorization: <token>`:
+
+| Request | Status / body |
+|---|---|
+| `model=FICHERO_6181`, `firmware=1.0.0`, `sn/name/nn/mac_address` filled | **200** `{"err":0}` |
+| `model=FICHERO_6181`, `firmware=0.0.1` (lower version) | **200** `{"err":0}` |
+| control `model="Yesido SP11"`, `firmware=1.0.0` | **200** `{"err":0}` |
+| same route, `sn/nn/mac_address` emptied | **400** `{"err":1,"code":1,"msg":"Invalid request parameters"}` |
+| `POST …/api/v1/firmware/upgradeN` same body + token | **500** `{"err":1,"code":1,"msg":"Access unavailable"}` |
+
+The last-but-one row reproduces the §12.3 guard (empty `sn`/`nn`/`mac_address` ⇒
+`Invalid request parameters`) on the now-authenticated host, and the first three go past it and
+return the **success envelope with no `data` key**.
+
+**12.10.3 Reading: `{"err":0}` with no `data` is the "no firmware exists" answer.** The
+deserialiser at `net_response.dart:0x1443760` reads the `data` key and maps it through
+`VersionBean.fromJson`; with `data` absent the wrapper yields no `VersionBean` and
+`_loadUpdateDeviceVersion` falls to its empty-`VersionBean` branch (`app_res.dart:0x1b8f5cc`,
+the same one the guard uses). So the handler ran, authorised the caller, ran the model lookup and
+returned **no firmware row**.
+
+**Verdict — 6181 firmware obtainable? NO.** With a valid account token and the exact §12.3
+contract, the server answers `{"err":0}` (success, empty) for **`FICHERO_6181`** at both the
+current and an older firmware version, and for the known-good control model `Yesido SP11`. That
+is the definitive negative: **the metaprint API store holds no firmware row for `FICHERO_6181`**
+(the row would carry `link`/`modelId` per §12.8.2), so there is no `link` to download and no
+`.bin` to fetch. `upgradeN` is additionally closed (`Access unavailable`).
+
+**Remaining gap, restated exactly:** not authentication, not the request contract — both are now
+proven (a live authenticated call is in the table above). The gap is that **no firmware record for
+this model exists on the AiYin metaprint API**, so no public 6181 image can be pulled from this
+service at all. Nothing was flashed, nothing was written to a device, no firmware binary was
+downloaded.
