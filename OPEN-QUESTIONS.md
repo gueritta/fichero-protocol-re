@@ -159,6 +159,13 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
   `adjustPositionAuto` (label auto-adjust, **[seen]** in smali); TiMini's 4-byte form was a
   mislabel of the 3-byte command + param.
 - `10 0C` feed — claimed by the 0xMH D11s doc, **not in the SDK smali**; probe candidate.
+  **Probed 2026-12-31 on the 6181 (`probes/probe_10_0c.py`, zero-paper)**: bare `10 0C`
+  sent after a `10 FF 20 F0` pre-health (`FICHERO_6181`) returned **no FF01 reply** in 3 s,
+  and post-health was still `FICHERO_6181` (printer responsive). No reply means the opcode
+  is not a recognised query on the 6181 — silence, like the other unattested `10 FF xx`
+  lanes. Paper movement was not observed by an operator, so "feed" is **unconfirmed and
+  unsupported**; treat `10 0C` as silent/unknown and keep `1D 0C` + `1B 4A nn` as the 6181
+  feed pair. Do not re-probe bare `10 0C` as a feed.
 - Bootloader type 3 semantics — 0xMH says "prepare erase", our smali read says flash-range
   select (flashSel + start/end). Bootloader audit (`sessions/AUDIT-BOOTLOADER-2026-12-29.md`
   §1): type-3 "flash range" payload **Correct** (flashSel, start u32 BE, end u32 BE; 9-byte
