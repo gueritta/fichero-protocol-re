@@ -72,6 +72,10 @@ selector tried on 2026-12-22/29. Nothing to record as version/size/sha256.
 **Still negative: no FICHERO_6181 / A4 image is served as of this re-poll.** `V3.0.0_YC`
 is current. The distribution chain in `PROTOCOL-BOOTLOADER.md` is unchanged and remains
 the only live channel to watch.
+**⟵ STALE (2026-12-31) — superseded.** `check2`/`public/firmware` is *not* the only live
+channel; the recovered route is `POST metaprint-api.iprtapp.com/api/v1/firmware/latest →
+VersionBean.link`, and it is negative even authenticated (`FIRMWARE-RESEARCH.md` §7.1). See
+the second pass `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-31.md`.
 
 ## 4. Notes / limits
 

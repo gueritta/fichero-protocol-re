@@ -1,5 +1,16 @@
 # FIRMWARE-SOURCE-SEARCH — deep search for a FICHERO_6181 firmware source (2026-12-29)
 
+> **Superseded in part (2026-12-31) — read before trusting §3/§5.** The LuckJingle
+> `public/firmware` / `check2` channels below were the *best-at-the-time* picture. They are
+> **now superseded** by the recovered AiYin/IPRT OTA contract and its authenticated verdict
+> (`FIRMWARE-RESEARCH.md` §7.1, `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
+> §12.5–§12.11): the real route is
+> `POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` (seven-key JSON body →
+> `VersionBean.link`), and **with a real account token it returns `200 {"err":0}` with no
+> `data` for every model** — auth passed, no firmware record exposed. The §3
+> `data.media.files` reading and §5 "only live channel" claim below are stale and corrected
+> by this addendum + §7.1. The rest (D11 Pro archive, channel-by-channel negatives) stands.
+
 > **Question:** is there any public firmware image / source for the FICHERO_6181 (AiYin A4,
 > YICHIP YC3122-P) anywhere?
 > **Answer: no.** Every channel searched came back empty for the 6181. One official AiYin
@@ -47,6 +58,10 @@ sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`.
   machine catalog still answers normally on the same token.
 - The API shape stays: a future 6181 OTA would appear as `data.media.files` from
   `GET …/public/firmware` (see `PROTOCOL-BOOTLOADER.md` "Distribution chain").
+  **⟵ STALE (2026-12-31) — superseded.** The LuckJingle `public/firmware` flow is *not*
+  the live route. The recovered contract is `POST /api/v1/firmware/latest → VersionBean.link`
+  on the metaprint host; see `FIRMWARE-RESEARCH.md` §7.1. Do not treat `data.media.files`
+  as the future-OTA shape.
 - Watch points if we want to catch one later: re-poll `check2` / `public/firmware` with
   the real serial (both were exercised today and both were empty); the fichero.eu media
   API (WordPress) lists every uploaded file and currently has no firmware.
@@ -65,5 +80,10 @@ sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`.
 - If a 6181 `.bin` ever appears, the D11 Pro file gives the expected shape (raw ARM image
   at 0x01020000, identity strings near the end, no header) — and the bootloader flow from
   `PROTOCOL-BOOTLOADER.md` is the writer.
-- The LuckJingle `public/firmware` + `check2` re-poll is the only live channel that could
-  flip this answer; nothing else on the web currently carries it.
+- The LuckJingle `public/firmware` + `check2` re-poll **was** the only live channel that
+  could flip this answer; nothing else on the web currently carries it.
+  **⟵ STALE (2026-12-31) — superseded.** The authoritative channel is now the metaprint OTA
+  (`POST /api/v1/firmware/latest`), and it is negative even authenticated (§7.1): the
+  route returns an empty envelope for every model, so re-polling `public/firmware` is no
+  longer the watch point. Remaining paths are a privileged/factory account or a
+  non-metaprint vendor distribution channel.

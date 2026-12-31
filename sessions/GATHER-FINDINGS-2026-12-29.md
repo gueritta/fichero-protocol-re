@@ -43,6 +43,9 @@ Node identity: Mac `core-1798182353567-92afc272e040454a9198d66a2980b059`
 - **No FICHERO_6181 image exists publicly** — `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md`
   records every channel negative (LuckJingle `public/firmware` + `check2` with the real
   serial, swagger, fichero.eu media, GitHub, web). Re-polling `check2` is the only live channel.
+  **⟵ STALE (2026-12-31) — superseded.** The live route is the metaprint OTA
+  (`POST /api/v1/firmware/latest`), negative even authenticated (`FIRMWARE-RESEARCH.md` §7.1);
+  a full second pass is `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-31.md`.
 - **The only downloaded firmware bytes are other devices'**: NIIMBOT `B31_2.26.bin`
   (study-only) and the official AiYin `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
   (107 032 B, D11 Pro). Both are now persisted in the node-local `firmware-corpus/`;

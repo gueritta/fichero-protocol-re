@@ -68,6 +68,9 @@ Those are the two things a reimplementer needs; the wiki page has them right.
 **No.** Same posture as `FIRMWARE-SOURCE-SEARCH-2026-12-29.md`:
 - The 6181's own firmware remains unpublished; the only live lead is re-polling the LuckJingle
   `check2`/`public/firmware` with the real serial (documented in `PROTOCOL-BOOTLOADER.md`).
+  **⟵ STALE (2026-12-31) — superseded.** The authoritative route is now
+  `POST metaprint-api.iprtapp.com/api/v1/firmware/latest` (negative even authenticated —
+  `FIRMWARE-RESEARCH.md` §7.1); see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-31.md`.
 - The NIIMBOT images are a **new static-study target** (optional, read-only) — the one concrete
   new thing in this paste.
 - The "0x01010000 load address" claim should be treated as wiki-level until we disassemble;
