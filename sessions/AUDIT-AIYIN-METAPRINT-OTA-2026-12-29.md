@@ -1003,3 +1003,75 @@ proven (a live authenticated call is in the table above). The gap is that **no f
 this model exists on the AiYin metaprint API**, so no public 6181 image can be pulled from this
 service at all. Nothing was flashed, nothing was written to a device, no firmware binary was
 downloaded.
+
+### 12.11 "Anything else to try?" — the avenues I checked before closing, all negatives
+
+_Follow-up question. Same macos node, same `/tmp/mpb_out` blutter tree, same live account token
+(§12.10). READ-ONLY `POST`/`GET` probes; nothing flashed, no device written._
+
+I swept the remaining plausible avenues. **All are negatives**, and one of them is the
+strongest evidence yet that the answer is structural, not a missing parameter:
+
+**12.11.1 `{"err":0}` is returned for EVERY model — this route never returns a row to this
+account class.** Same authenticated `POST /api/v1/firmware/latest` on
+`metaprint-api.iprtapp.com`, only `model`/`name` varied:
+
+| `model` | Response |
+|---|---|
+| `FICHERO_6181` | **200** `{"err":0}` |
+| `FICHERO_5836` | **200** `{"err":0}` |
+| `Yesido SP11` | **200** `{"err":0}` |
+| `D11S` | **200** `{"err":0}` |
+| `MTP-3` | **200** `{"err":0}` |
+| `metaPrint` | **200** `{"err":0}` |
+| `unknown-model-xyz` (nonsense) | **200** `{"err":0}` |
+
+The nonsense model returns the identical empty envelope, so the handler is **not** doing a
+model lookup that misses — it is returning the empty success unconditionally for this caller.
+The earlier §12.10 reading ("no firmware row for 6181") still holds, but the sharper statement
+is: *this endpoint yields `{"err":0}` with no `data` for any model, so no firmware metadata is
+reachable through it at all* — whether because the firmware store is empty for these model
+keys or because a caller-role/authorisation level above a plain user account is required
+(cf. the `access.backend` route tree returned at login, whose `meta_auth`/`meta_hidden` flags
+are 0). Either way, no `link` → no `.bin`.
+
+**12.11.2 A third firmware route exists and is a WRITE, not a source.**
+`asm/metaprint/views/printer/update/logic.dart:832` `0x1b9d34c r16 = "/api/v1/firmware/upgrade"`
+— body `{"sn": <curDevice field_23>, "result": "SUCCESS"|"FAIL"}` (`0x1b9d2d4 "sn"`,
+`0x1b9d30c "result"`, `0x1b9d320 "SUCCESS"` / `0x1b9d32c "FAIL"`). That is the post-flash
+**outcome report**, not a firmware source; it takes nothing that would return a URL. Not probed
+(it is a report write) and useless for obtaining an image either way.
+
+**12.11.3 An undiscovered staging host.** `net_host.dart:0x155a3d0` /
+`net_client.dart:0x144407c` carry **`https://x-metaprint-api-stg.iprtapp.com`** (not in the
+§11.4 host list). Probed: login with the account → **400** `账户或密码错误`; `firmware/latest`
+with the metaprint token → **400** `KICK_OUT / 请登入账户`. It is a separate user/tenant
+namespace; the metaprint account and token do not carry over.
+
+**12.11.4 The token does not cross hosts.** The metaprint token on
+`coreprint-api-stg.iprtapp.com/api/v1/firmware/latest` → **400** `KICK_OUT / 请登入账户`, i.e.
+the staging coreprint backend is a different auth realm (§12.10's account exists only on the
+metaprint hosts).
+
+**12.11.5 OSS buckets are private.** `GET https://oss-proa.iprtapp.com/` →
+**403** `AccessDenied`, `<Code>AccessDenied</Code>` … `<HostId>ayn-labelix-cn-shenzhen.oss-cn-shenzhen.aliyuncs.com</HostId>`.
+So the object store that hosts firmware objects is a real Aliyun bucket (**`ayn-labelix-cn-shenzhen`**,
+the leaked bucket name) but anonymous listing is denied; only a server-minted signed URL
+(`/api/v1/oss/presigned`, `net_client.dart:896` `0x142b23c`) or a `link` from the firmware row
+would reach it, and neither is obtainable (12.11.1).
+
+**12.11.6 Supporting catalogue endpoints are closed too.** With the token on the metaprint host:
+`/api/v1/device/structure` → **404**; `/api/v1/dictionary/picker` → **404**;
+`/api/v1/public/device/info` → **500** `Access unavailable`. (These were the plausible ways to
+enumerate a firmware/model catalogue without the firmware route.)
+
+**12.11.7 Verdict — nothing else in the app's surface leads to a 6181 image.**
+Everything the metaprint client can call has now been exercised: the three `/api/v1/firmware/*`
+routes (one source that returns empty for every model, two that are auth/outcome writes), the
+`/api/v1/auth/*` surface (§12.9, only path needs a human inbox + CAPTCHA), the `/api/v1/oss/*`
+signing route (needs an object key we cannot obtain), and the public/catalogue routes (404/500).
+**The blocker is not a parameter, a header, a sign, a host, or a token — it is that no firmware
+record for this model is exposed by this service to this account class.** The remaining routes
+that could change that are all writes or account-bound: a different/privileged account, a
+factory/after-sales endpoint not present in the metaprint client, or an official firmware
+distribution channel (vendor/support) outside the API. Nothing was flashed; nothing written.
