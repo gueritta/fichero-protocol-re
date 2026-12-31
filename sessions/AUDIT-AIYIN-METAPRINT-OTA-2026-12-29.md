@@ -317,3 +317,284 @@ to read the request builder for `/api/v1/firmware/latest` and learn the exact au
 param encoding, then issue one read-only query for the 6181. Alternatively, a fresh read of
 `libapp.so` around offsets 2,447,678 / 3,741,474 (the string table interleaves Dart names,
 so the adjacent identifiers name the calling class).
+
+---
+
+## 10. Firmware request-builder contract — plain-binary read of `libapp.so` (blutter capped)
+
+_Executed on macos node `core-1798182353567-92afc272e040454a9198d66a2980b059`. READ-ONLY;
+scratch in `/tmp` only; this section is the **fallback** path — the blutter path was capped at
+the orchestrator's request (its from-source Dart-VM build had reached ~228/640 object files
+but was still far from running), so this pass reads the Dart AOT string table directly around
+the known offsets. Nothing flashed, no host written._
+
+Target binary: `/tmp/mp_arm/lib/arm64-v8a/libapp.so` (34 997 168 B, arm64 AOT, compressed
+pointers — the metaprint 2.6.6 split). The string table is **flat** (no line numbers; Dart
+class/function names and string literals are interleaved), so offsets below are file offsets
+and adjacent identifiers here are *neighbours in the table*, not code-ordering proof.
+
+### 10.1 Confirmed anchors (reproduces §9.3 exactly)
+
+| Symbol | File offset in `libapp.so` |
+|---|---|
+| `/api/v1/firmware/latest` | 2 447 678 |
+| `/api/v1/firmware/upgradeN` | 3 741 474 |
+| `https://cprint-api.iprtapp.com` | 5 744 153 |
+| `printerModel` | 2 612 916 |
+| `firmwareType` | 3 633 307 |
+| `firmwareVersion` | 3 797 173 |
+
+Each of `printerModel` / `firmwareType` / `firmwareVersion` occurs **exactly once** in the whole
+binary, i.e. each is the single canonical field name of the firmware request (they are not
+shadowed by other features). They are the request *query-param* names (server-side names, as
+§11.5 showed the hander rejects shapes lacking the right params with `请求参数错误`).
+
+### 10.2 Response model `FirmwareBean` — schema recovered
+
+`FirmwareBean` occurs at 3 085 996 and `FirmwareBean.fromJson` at 3 311 436 (the
+`fromJson` factory = the server → app deserialiser). The download field and its neighbour:
+
+| Symbol | File offset | meaning |
+|---|---|---|
+| `download_url` | 5 979 164 | the firmware **file** URL field (the actual `.bin` payload location) |
+| `modelId` | 5 979 580 | adjacent — a model identifier in the same response block |
+
+So `FirmwareBean` carries **`download_url`** (+ `modelId` and the version fields). The firmware
+**binary is not returned inline** — the handler returns a JSON envelope whose `download_url`
+points at the payload, which (given §9's `oss*.iprtapp.com` / `fs.iprtapp.com` buckets) is a
+COS/object-storage object, fetched by a **second GET** to that URL. This resolves the "what does
+the firmware call return" question from §9.5: metadata JSON first, then a plain file GET.
+
+### 10.3 Network layer + feature version gate
+
+The host sits immediately after the network-config source path and a version gate:
+
+    package:metaprint/net/net_overrides.dart   @ 5 744 106
+    featureapiversion                          @ 5 744 125
+    https://cprint-api.iprtapp.com             @ 5 744 153
+
+`featureapiversion` is the per-feature API-version switch that gates the request shape in
+`net_overrides.dart` — i.e. the endpoint contract is **version-tagged** and the app-level
+version sent to the server may be required for the handler to accept the call (consistent with
+§11.5's `coreprint-api-stg` returning bare `请求参数错误` for every hand-crafted shape). This is
+the single most likely missing piece of the parameter contract.
+
+### 10.4 Verdict for §10
+
+- **Request** = GET (the route names `…/latest` / `…/upgradeN` and the `FirmwareBean.fromJson`
+  deserialiser are pull semantics) against `cprint-api.iprtapp.com`, query params
+  `printerModel` + `firmwareVersion` + `firmwareType`.
+- **Response** = JSON `FirmwareBean` whose **`download_url`** field names the actual firmware
+  binary; the binary is then fetched by a second plain GET from that (object-storage) URL.
+  `modelId` is a co-field in the same bean.
+- **Still unresolved** (would need blutter/Dart-AOT code, not reachable by string offsets): the
+  exact HTTP method/headers, whether `featureapiversion`/`firmwareType` are mandatory, and any
+  auth/sign. The `coreprint-api-stg` 400 from §11.5 proves a live handler but an unsatisfied
+  shape; **no firmware binary was obtained**, and no device was touched.
+- On FICHERO 6181 specifically (§11 corrected §9.3): the model key **is** `FICHERO_6181` and it
+  **is** in the shared catalogue, so the `printerModel=FICHERO_6181` query is the *right* key —
+  the remaining unknown is purely the version/feature/auth parameters, not the model name.
+
+---
+
+## 11. Fourth pass (Q1b, 2026-12-31) — the AiYin/IPRT **siblings**; and a CORRECTION to §9.3
+
+_Executed on macos node `core-1798182353567-92afc272e040454a9198d66a2980b059`
+(verified reachable:true, canExecute:true, currentNodeId == target). HTTP GET only; nothing
+flashed, no device written. All APK/XAPK bytes and unzip output live in `/tmp/q1b` only._
+
+### 11.1 Bottom line — TWO findings, one of them corrects §9
+
+1. **CORRECTION to §9.3.** §9.3 states "the model catalogue … does NOT list FICHERO" and
+   "`libapp.so` contains no `6181` / `YC3122` / `FICHERO` string". **Both statements are wrong.**
+   The metaprint asset `assets/flutter_assets/assets/beans/all_machine.json` (266 966 B,
+   sha256 `a3b816f406ff78f65a697c4fc7bd1ff6dec2044fc194fdf3276ab6d2901914ee`) **does** contain a
+   FICHERO row, and `lib/arm64-v8a/libapp.so` **does** contain the bare token `FICHERO`
+   (offset 3 427 968). The earlier pass almost certainly grepped for the model string in a way
+   that missed the JSON (or read a truncated extract); re-extracted directly from
+   `/tmp/mp_x/com.aiyin.metaprint.apk`, both hits reproduce. Details in §11.3.
+2. **The FICHERO companion app is `com.aiyin.corecreate` (“CoreCreate”).** It ships its own
+   `all_machine.json` — **byte-identical** to the metaprint one (same 266 966 B, same sha256) —
+   which is where `FICHERO_6181` / `FICHERO_5836` live. So the AiYin catalogue-wide model list is
+   shared across the AiYin/IPRT Flutter apps; CoreCreate is **not** a distinct Fichero-only
+   build, but it *is* the sibling that carries the FICHERO rows. Its OTA surface is the same
+   family as metaprint's: `cprint-api.iprtapp.com` + `/api/v1/firmware/latest` /
+   `/api/v1/firmware/upgradeN`, plus a **`coreprint-api-stg.iprtapp.com`** host not present in
+   metaprint.
+
+### 11.2 Sibling-by-sibling (all six IDs from the prior audit, plus three discovered in passing)
+
+Every page fetched from the unblocked `apkpure.net` front door (browser UA, `Accept-Language:
+en-US`). The `/x/<pkg>` form 404s/410s for most; the canonical `/slug/<pkg>` form is reached via
+the 301 `location:` of `/x/<pkg>`. Store-page keyword scans are over the **rendered text** of the
+listing (description, version, package, SHA-256 block).
+
+| Package ID | Store slug | App name / dev | What it is | FICHERO in listing? |
+|---|---|---|---|---|
+| `com.aiyin.hithereconnect` | n/a — `/x/` → **404** | — | **Not on APKPure** (no listing). Dead ID for this purpose; nothing to download | n/a |
+| `com.aiyin.corecreate` | `/corecreate/com.aiyin.corecreate` | **CoreCreate** — Jiato, v1.0.0, 165.2 MB, 2026-12-03 | AiYin/IPRT Flutter label-printing app (“Powerful editing and printing software”) | listing text: **no** — but its **bundled asset yes**, see §11.3 |
+| `com.aiyin.config_wifi` | n/a — `/x/` → **410 Gone** | — | **Removed from APKPure**; a Wi‑Fi config utility, no app product page | n/a |
+| `com.aiyin.aiyinprintservice` | `/ay-swiftprinter/com.aiyin.aiyinprintservice` | **AY SwiftPrinter** — Jiato, v1.0.7, 1.6 MB | Android print-service plug-in (USB/BT/network print for photos & PDF), 1.6 MB — a service, not an editor/OTA client | **no** |
+| `com.ayprint.fyhd` | `/metaprint/com.ayprint.fyhd` | **MetaPrint** — Jiato, v1.5.4, 67.9 MB, **2024-08-09** (old) | Independent app, **different package** from `com.aiyin.metaprint`, but APKPure filed it under the `metaprint` slug | **no** |
+| `in.kahub.labelexpert` | `/label-expert/in.kahub.labelexpert` | **Label Expert** — Jiato, v2.1.3, 126.9 MB, 2026-11-20 | Thermal/label printer tool (“Support courier printing. Thermal printer.”) | **no** |
+
+Three further Jiato/AiYin print packages surfaced as “more from this developer” on those pages
+and were listed for completeness only (no bytes pulled):
+
+| Package ID | Store slug | App |
+|---|---|---|
+| `in.kahub.shiprinter.pro` | `/shipping-printer-pro/in.kahub.shiprinter.pro` | Shipping Printer Pro |
+| `in.kahub.fgdsp` | `/shipping-printer/in.kahub.fgdsp` | Shipping Printer |
+| `com.fyhd.deliprint` | `/printybunny/com.fyhd.deliprint` | PrintyBunny |
+
+The **same developer “Jiato”** publishes all of `com.aiyin.metaprint`, `com.aiyin.corecreate`,
+`com.aiyin.aiyinprintservice`, `in.kahub.labelexpert`, `in.kahub.shiprinter*` and
+`com.ayprint.fyhd` — i.e. the whole AiYin/IPRT print stable is one publisher account.
+
+An APKPure **search** for `fichero` (GET `https://apkpure.net/search?q=fichero`, 200) returns
+exactly **one** app: `/fichero-printer-crafts-co/com.lj.fichero` “Fichero Printer - Crafts & Co”
+(dev **Karsten International**) — the already-known LuckJingle app
+(`api.fichero.luckjingle.com`). **No AiYin/IPRT sibling is branded “Fichero”.**
+The developer page `apkpure.net/developer/jiato` is 404, so no full publisher listing was
+available; the sibling set above is what the cross-links exposed.
+
+### 11.3 The FICHERO model entry — file evidence
+
+**Source asset** (identical bytes in both apps):
+
+    assets/flutter_assets/assets/beans/all_machine.json   266 966 B
+    sha256 a3b816f406ff78f65a697c4fc7bd1ff6dec2044fc194fdf3276ab6d2901914ee
+    -> /tmp/mp_x/com.aiyin.metaprint.apk   (offset of "FICHERO_6181" = 27 375)
+    -> /tmp/q1b/cc_x/com.aiyin.corecreate.apk (same offset 27 375, same sha256)
+
+Top-level structure: a JSON array of **6** category objects, each
+`{id,name,code,img,barcode_img,seq,state,capabilities[],models[]}`; **92** models in total
+(category codes include `A4`, `SIGN`, `HOME`/`WEB`). The FICHERO rows are:
+
+```json
+{ "id": "1346648368436350976",
+  "name": "FICHERO_6181",
+  "bluetooth_prefix": "FICHERO_6181",
+  "capabilities": [],
+  "small_paper_width_capability": [],
+  "customized_model": "1" }
+```
+
+— found under the **A4 printer** category (name `A4打印机`, code `A4`), and:
+
+```json
+{ "id": "1265580447799316480",
+  "name": "FICHERO_5836",
+  "bluetooth_prefix": "FICHERO_5836",
+  "capabilities": [],
+  "customized_model": "1" }
+```
+
+— under the **label/marking printer** category (name `标记打印机`, code `SIGN`).
+
+**Model key = `FICHERO_6181`.** That is *both* the `name` and the `bluetooth_prefix` field value
+(no separate numeric id in the catalogue; the `id` is a snowflake-style catalog key, not the
+device model number). `customized_model: "1"` and empty `capabilities` — the row is a bare
+placeholder with no capability list, consistent with a device added to the catalogue but not
+fully productized.
+
+**`libapp.so` side:** in metaprint's `lib/arm64-v8a/libapp.so` (34 997 168 B) the bare token
+`FICHERO` occurs **once**, at file offset **3 427 968**, inside the Dart string table between
+`_initAsyncStar@5048458` and `Flag: Clipperton Island` — i.e. a plain Dart string literal, not
+a host or a route. CoreCreate's `libapp.so` (28 640 176 B, sha256
+`3271e19a7a83482206426bcb5fc0ff133d7954683b2c6319b7fe8856ff04779a`) contains **no** `FICHERO`,
+no `6181`, no `YC3122`, no `Y3122` — it reads the model row from the JSON asset instead.
+
+### 11.4 OTA surface of CoreCreate (the FICHERO-holding sibling)
+
+`libapp.so` string table of `com.aiyin.corecreate` (byte offsets are file offsets in the AOT
+string table; the file is flat, no line numbers):
+
+| Item | Value | Offset in CoreCreate `libapp.so` |
+|---|---|---|
+| route | `/api/v1/firmware/latest` | 2 261 980 |
+| route | `/api/v1/firmware/upgradeN` | 3 485 476 |
+| prod API base | `https://cprint-api.iprtapp.com` | 4 323 316 |
+| staging-only host **new vs metaprint** | `https://coreprint-api-stg.iprtapp.com` | present (unique host list) |
+| regional prod aliases | `cprint-api.aynapp.ai-yin.cn` / `ai-yin.com` / `aiyin.com` / `aiyinprinter.com` / `aiyinprinter.com.cn` (+ `-stg.`) | — |
+| also present | `metaprint-api.iprtapp.com`, `metaprint-api-cn.iprtapp.com`, `analysis-api*.iprtapp.com`, `fs.iprtapp.com`, `oss-proa/prob.iprtapp.com`, `oss-labelix-{cn,intl}.iprtapp.com`, `store.aiyin.com` | — |
+
+Query/model strings in the same file: `FirmwareBean`, `FirmwareBean.fromJson`, `FirmwareType`,
+`FirmwareVersion`, `printerModel`, plus the same “There is no firmware update version for the
+current printer.” UI string and 8 locale variants — i.e. **the firmware call shape is the same
+as metaprint's** (per printerModel + current firmwareVersion + firmwareType). CoreCreate adds
+`coreprint-api-stg.iprtapp.com` which metaprint never mentions.
+
+### 11.5 Read-only probes for a FICHERO_6181 firmware row (GET only, no auth)
+
+| Request | Result |
+|---|---|
+| `GET cprint-api.iprtapp.com/api/v1/firmware/latest?printerModel=FICHERO_6181&firmwareVersion=1.0.0` | **404** `Not Found` (9 B) |
+| … `&firmwareType=1` added | **404** `Not Found` |
+| … `?printerModel=FICHERO_6181` alone | **404** `Not Found` |
+| `GET cprint-api.iprtapp.com/api/v1/firmware/upgradeN?printerModel=FICHERO_6181&firmwareVersion=1.0.0` | **404** `Not Found` |
+| control: …`?printerModel=Yesido%20SP11&firmwareVersion=1.0.0` (a model that *is* in the catalogue) | **404** `Not Found` |
+| `GET coreprint-api-stg.iprtapp.com/api/v1/firmware/latest?...` (any param set) | **400** `{"err":1,"code":1,"msg":"请求参数错误"}` (param error) |
+
+Reading of the probes: on `cprint-api` the **404 is identical for a known-good catalogue model
+(Yesido SP11) and for FICHERO_6181**, so the 404 is a *routing/param* rejection, not a
+“model has no firmware” answer — it carries **no information** about the 6181 either way. On
+`coreprint-api-stg` the route exists and the handler runs (400 = it saw the request and rejected
+the parameter shape). **Neither host yielded a firmware row**, and no firmware binary was
+fetched. Determining the true parameter contract still needs the request builder (blutter /
+Dart AOT) or an authenticated session — unchanged from §9.5.
+
+### 11.6 Artifacts downloaded this pass (all in `/tmp/q1b`, none committed)
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `/tmp/q1b/ayprint_fyhd.xapk` (`com.ayprint.fyhd` MetaPrint 1.5.4, XAPK) | 71 215 030 | `52d8ed1fb931201e8e07c1e8e62edb61cbe69c7b95076b66682284e6ffecbc28` |
+| └ `fyhd_x/com.ayprint.fyhd.apk` (base) | 40 154 547 | `8895973a3aa9c73e02a29d2d609b34784a422378983997899af507bdf9e34b0e` |
+| `/tmp/q1b/corecreate.xapk` (`com.aiyin.corecreate` CoreCreate 1.0.0 VC 2, XAPK) | 173 256 658 | `c6f01a5d518a84a105d63d9fe16a6f24ad8e9c27a30692b12ee7b28f54767b1e` — **equals APKPure's own published SHA-256 for the package** |
+| └ `cc_x/com.aiyin.corecreate.apk` (base) | 67 932 052 | `57952034c48f1ac332d10be2f71d9029ea31e6021babcb36469f487e434d5175` |
+| └ `cc_x/config.arm64_v8a.apk` (arm64 split, holds `libapp.so`) | 104 179 180 | `d673822a855430a834984703f5b437784f247eeb6612749bec1f40ec752c7a81` |
+| └ `cc_arm/lib/arm64-v8a/libapp.so` (Dart AOT, 28 MB) | 28 640 176 | `3271e19a7a83482206426bcb5fc0ff133d7954683b2c6319b7fe8856ff04779a` |
+| └ `cc_base/assets/flutter_assets/assets/beans/all_machine.json` | 266 966 | `a3b816f406ff78f65a697c4fc7bd1ff6dec2044fc194fdf3276ab6d2901914ee` |
+
+The byte-serving path from §9.1 works unchanged for new package IDs:
+`GET d.apkpure.net/b/XAPK/<pkg>?version=latest` → 302 → `data.winudf.com/XAPK/...` (COS), one
+plain `curl`, browser UA + `Referer: https://apkpure.net/`, no ranges needed.
+
+### 11.7 Negative results, stated definitively
+
+- **`com.ayprint.fyhd` is NOT the Fichero app.** Grepped its whole base APK
+  (`classes.dex`/`classes2.dex`/`classes3.dex`, `assets/`, `res/`): **zero** hits for
+  `FICHERO`, `fichero`, `6181`, `YC3122`, `Y3122`, `YINCHEN`. What it *is*: an **HPRT-SDK** app
+  (`omprinter/psdk/frame/ota/types/UpdatePrinter`, `HPRT_MODEL_*`, `hprt_printer_model_*`)
+  talking to `http://pro-ay.fy-hd.com/api` plus `apipocket.feioou.com`, with an `Ota` SDK package
+  `comprinter/psdk/frame/ota` and an `UpgradeMarker` enum. It has **no `all_machine.json`**, is a
+  Java/Kotlin (not Flutter) build, and predates the AiYin Flutter apps (2024-08-09). The
+  `/metaprint/` slug is an APKPure naming collision, **not** evidence of a Fichero build.
+- **`com.aiyin.corecreate` is the sibling that carries the FICHERO model rows** — but the rows
+  are the *shared* AiYin catalogue asset, byte-identical to the one already inside
+  `com.aiyin.metaprint`, so CoreCreate adds no new Fichero-specific catalogue or host beyond
+  `coreprint-api-stg.iprtapp.com`.
+- **No AiYin/IPRT sibling is branded “Fichero”**, and APKPure's only `fichero` match is the
+  LuckJingle app `com.lj.fichero` (Karsten International).
+- **`YC3122` / `Y3122` do not appear in any of the three apps inspected** (metaprint,
+  CoreCreate, com.ayprint.fyhd) in dex, assets or `libapp.so`. The `6181` token that appears in
+  CoreCreate's `classes.dex` is an obfuscated-string line `6181#3,2:268` — coincidental, not a
+  model reference.
+
+### 11.8 Verdict
+
+- The real FICHERO/YC3122 **model key is `FICHERO_6181`** (catalogue row id
+  `1346648368436350976`, `bluetooth_prefix` = `FICHERO_6181`, category A4 printer) with sibling
+  row `FICHERO_5836` (category SIGN). It lives in the **shared AiYin catalogue**
+  `all_machine.json` bundled in **both** `com.aiyin.metaprint` and `com.aiyin.corecreate`.
+- The app that carries it is the **AiYin/IPRT Flutter family** (publisher “Jiato”); the
+  sibling specifically holding the FICHERO rows is **`com.aiyin.corecreate` (CoreCreate)**.
+  There is **no separate Fichero-branded AiYin sibling**.
+- OTA surface: `https://cprint-api.iprtapp.com` + `/api/v1/firmware/latest`,
+  `/api/v1/firmware/upgradeN` (params printerModel + firmwareVersion + firmwareType), with the
+  staging host `https://coreprint-api-stg.iprtapp.com` present only in CoreCreate.
+- **No firmware row or binary was obtained for FICHERO_6181**: `cprint-api` 404s (for a known
+  model too, so uninformative), `coreprint-api-stg` 400s on every parameter shape tried.
+  **Blocker: the parameter contract of the firmware handler** — needs blutter/
+  Dart-AOT decompilation of the request builder or an authenticated session. No device touched,
+  nothing flashed.
