@@ -319,3 +319,48 @@ and which action produced them.
 **Status of this section: desk analysis, unrun.** No probe was executed, no printer was
 connected. Only this document was written (appended §7); `ISSUES.md`, `PROTOCOL-6181.md`,
 the probe scripts and every other file are unchanged, and nothing was committed.
+
+### 7.6 C2 result (2026-12-31)
+
+**Ran §7.3 on the bench 6181 — NEGATIVE: no `FF 10` in 20 rounds.** Node
+`core-1798182353567-92afc272e040454a9198d66a2980b059` (macos), printer
+`FICHERO_6181_BLE` at `AA4BF518-17EA-96E0-116C-9287F8B73C91`, MTU 500 (device
+announces 185 in `02 b9 00`). Script: `probes/probe_ff10_credit.py`
+(`--rounds 20`, Phase B on, 168 s, zero paper — getter traffic only, no raster,
+no feed, no `10 FF 03`, no bootloader lane). Both notify CCCDs on (FF01 replies,
+FF03 credit/MTU) before the first write.
+
+**Preconditions met.** Pre-health `10 FF 20 F0` → `FICHERO_6181`
+(`46 49 43 48 45 52 4f 5f 36 31 38 31`); battery `10 FF 50 F1` → `00 5a` = 90 % ≥ 50.
+
+**What ran.** 20 rounds × (2 s idle listen + `20 F0` / `20 F1` / `70` / `50 F1` /
+`13` / `11` + health), 300 ms after every write. Idle baseline FF01 was silent every
+round; every getter answered as documented (`FICHERO_6181`, `V3.0.0_YC`, the
+pipe-delimited all-info line, `00 5a` / `00 59` battery, `00 00` shut-time,
+`04 0f 00 ff` density). No `FF nn` (2-byte upload-error family) and no `FB xx` was
+ever seen on FF01 or FF03.
+
+| what | value |
+|---|---|
+| **W1 — `FF 10` on FF01 (6 B, `b[0]==0xFF && b[1]==0x10`)** | **0 captures** — none in 518 bytes sent / 20 rounds / 169 FF01 frames |
+| **credit (FF03 `01 NN`)** | 49 grants, all `01 03` (first `01 07` at connect) → **balance only rose: 7 → 151**; the probe spent nothing (getters are not credit-gated). **Never dipped to 0** — so the §7.3 "credit-zero event" (and W3's `FB xx` at that instant) was never reached |
+| MTU | `02 b9 00` → 185 |
+| **W2 — `10 FF 40` (Phase B)** | FF01 `00` (one bare NUL, no bitfield) + FF03 `01 03` — i.e. no readable discarding bit; `10 FF 40` still answers only with `00` |
+| **W2 — `10 FF 70`** | pipe-delimited all-info line verbatim: `FICHERO_6181\|98:52:11:00:28:E8\|98:52:11:00:28:E8\|V3.0.0_YC\|D4132W352613109\|90\|0` — 7th field `0`, **not** decoded as density or latch |
+| post-health | ALIVE `FICHERO_6181` (no power-cycle needed) |
+| stop conditions | none fired (no S1 silence, no S3 undocumented `FF nn`) |
+
+**Read.** Credit-window starvation as designed here cannot be driven to a zero-credit
+event *with getter traffic*: the printer grants `01 03` per getter round and the
+sender only spends credit when streaming a raster — the getter path is not
+credit-gated at all, so the "sender budget exhausts a buffer inside the credit
+protocol" condition of C2 was never reached. The one thing C2 needed the probe to do
+(knock the balance to 0 while armed) did not happen, so this is a **negative for the
+getter variant of C2 only**, not a refutation of C2 in general (a credit-gated raster
+stream would be required — §7.3 rules that out for this probe; §6 already showed raw
+raster blasts go silent without `FF 10`).
+
+**Verdict: C2 (credit-window starvation, getter path) — refuted/undetermined.**
+No `FF 10` ✗, no latch read ✗, credit never approached zero. ISSUES.md §2 stays
+`open`; no ISSUES edit was made (per the ownership rule, only on a capture).
+Remaining leads unchanged from §7.5: the firmware image, or a full-job context.
