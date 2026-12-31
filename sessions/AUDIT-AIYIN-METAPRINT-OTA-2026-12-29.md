@@ -183,3 +183,137 @@ with the tools present, but it means the target is the XAPK, not an APK.
 
 Since the download path was attempted and failed, per the grinding limit this session
 stops here. **Path 1 remains UNTESTED — the firmware endpoint is still unknown.**
+
+## 9. Third attempt (Q2, 2026-12-31) — XAPK OBTAINED; OTA firmware endpoints extracted
+
+_Executed on macos node `core-1798182353567-92afc272e040454a9198d66a2980b059` (verified
+reachable:true, canExecute:true, currentNodeId == target). Read-only fetches only; nothing
+flashed, nothing written to any device._
+
+### 9.1 Outcome — bytes landed on the Mac, path 1 is UNBLOCKED
+
+The blocker recorded in §8.3 was **not** Cloudflare per se, it was the *host*. APKPure has a
+second, non-`apkpure.com` front door that is **not** behind the Cloudflare bot challenge and
+that redirects its byte stream to a **Tencent COS bucket** (`data.winudf.com`):
+
+    https://apkpure.net/aiyin/com.aiyin.metaprint/download   ->  302  ->
+    https://d.apkpure.net/b/XAPK/com.aiyin.metaprint?version=latest  ->  302  ->
+    https://data.winudf.com/XAPK/Y29tLmFpeWluLm1ldGFwcmludF84NF9lZTU1MjRlMA?filename=AiYin_2.6.6_APKPure.xapk&full_size=218666200&...
+
+Plain `curl` on the Mac, browser UA + `Referer: https://apkpure.net/...`, streamed the full
+`content-length: 218666200` bytes. The `d.apkpure.net` leg answers `302` (signs the COS URL);
+the COS leg answers `206` for byte ranges, so an interrupted transfer resumes with a second
+curl against the *location* URL (`-C -` against the 302 leg fails with "server doesn't
+support byte ranges" — the range must be sent to `data.winudf.com`).
+
+    ~/.local  ->  /tmp/metaprint.xapk
+
+| Artifact | Bytes | sha256 |
+|---|---|---|
+| `/tmp/metaprint.xapk` (AiYin 2.6.6, versionCode 84, `AiYin_2.6.6_APKPure.xapk`) | 218,666,200 | `4bcaaad06057ab42ab66a7f92c8335e7fc5a33faa4369d5293f91f66d6b92d73` |
+| `/tmp/mp_x/com.aiyin.metaprint.apk` (base APK, from the XAPK) | 90,401,571 | `ec10825ef0c1833e623c8de6341ed8fae09e89b91a9059a353f9b64ba47a606f` |
+| `/tmp/mp_x/config.arm64_v8a.apk` (arm64 split, holds `libapp.so`) | 127,355,301 | `52af82f355c754da1157c1ace3517210b99ef76d6c430baf52d52e60f8035434` |
+| `/tmp/mp_arm/lib/arm64-v8a/libapp.so` (Dart AOT, 35 MB) | 34,997,168 | — |
+
+### 9.2 Every fetch path tried this run, with result
+
+| Path | Host | Result |
+|---|---|---|
+| Playwright `browser:goto` download page + `run_code` DOM scrape | `apkpure.com` | **renders**; DOM exposes `d.apkpure.com/b/XAPK/com.aiyin.metaprint?...` only |
+| Mac `curl` `/b/XAPK/com.aiyin.metaprint?version=latest` + browser UA + Referer | `d.apkpure.com` | **403** `cf-mitigated: challenge` (5.5 KB "Just a moment…") — unchanged from §8 |
+| Mac `curl` `/custom/com.apkpure.aegon-3208537.apk?_fn=…&as=…&k=…` (full signed URL, all Sec-Fetch headers) | `d.apkpure.com` | **403** `Just a moment…` — signature is not the gate |
+| Playwright `fetch(CDN, {mode:'no-cors', credentials:'include'})` | `d.apkpure.com` | **opaque** (status 0, blob 0) — the page zone's cookie does not cover the CDN zone |
+| Browser-host identity probe: `fetch('http://127.0.0.1:8765/')` and `http://10.215.220.175:8765/` against a localhost server started on the Mac | — | **both `Load failed`** → confirms the Playwright host is the remote Linux box (`UA=X11; Linux x86_64`), NOT this Mac. Downloading there would never land here |
+| `~/Downloads` re-scan | — | **empty of any apk/xapk** — the MCP browser never wrote a file on this Mac |
+| Mac `curl` mirror sweep (`apkpure.net`, `apkfab.com`, `apkcombo.com`, `apkmirror.com`, `apk.support`, `apkmonk.com`, `apksos.com`, `apkfollow.com`, `androidapksfree.com`, `apksum.com`) | — | `apkpure.net` **200**, `apksum.com` 200, `androidapksfree.com` 301, rest 403/000 |
+| **Mac `curl` → `apkpure.net` `/download` page** | `apkpure.net` | **200 (267 KB) — not Cloudflare-gated**, exposes `d.apkpure.net` links |
+| **Mac `curl` → `d.apkpure.net/b/XAPK/com.aiyin.metaprint?version=latest`** | `d.apkpure.net` → `data.winudf.com` | **302 → 200, `application/xapk-package-archive`, 218,666,200 bytes — SUCCESS** (first attempt cut at 182 MB by a 90 s timeout; resumed with `-C -` against the COS location URL, `206`, +36.2 MB to completion) |
+
+### 9.3 What the dex / Dart AOT actually contains — the OTA endpoints
+
+The package is a **Flutter** app. The base APK's four `classes*.dex` hold only the platform
+shell and third-party SDKs (HMS, Alipay, WeChat, camera, ffmpeg, onnxruntime) — **no app API
+host, no `/api/v1/...` paths, and no `iprtapp` hit at all**. The Dart code is AOT-compiled into
+`lib/arm64-v8a/libapp.so` inside the `config.arm64_v8a` split. Grepping that (byte offsets are
+file offsets inside `libapp.so`, since it is a flat string table — there are no line numbers):
+
+**Firmware / OTA endpoints (the answer we were after):**
+
+| Endpoint | `libapp.so` byte offset |
+|---|---|
+| `/api/v1/firmware/latest` | 2,447,678 |
+| `/api/v1/firmware/upgradeN` | 3,741,474 |
+
+**API base hosts (`libapp.so` byte offsets):**
+
+| Host | offset | role |
+|---|---|---|
+| `https://cprint-api.iprtapp.com` | 5,744,153 | **prod API base** |
+| `https://cprint-api-stg.iprtapp.com` | — | staging |
+| `https://cprint-api.aynapp.aiyin.com` / `.aiyinprinter.com.cn` / `.ai-yin.cn` / `.ai-yin.com.cn` (+ `-stg.`) | — | regional aliases of the same API |
+| `https://analysis-api.iprtapp.com` (+ `-cn`, `-stg`) | — | analytics |
+| `https://fs.iprtapp.com` | — | font/static assets (`/font-stroke/…`) |
+| `https://oss.iprtapp.com`, `oss-proa/oss-prob/oss-deva.iprtapp.com` | — | object storage (icons, template images) |
+| `https://aiyinprint.aiyin.com/` | — | vendor web |
+
+**Query parameters the firmware call is built from** (string table, `libapp.so`):
+`printerModel`, `firmwareVersion`, `firmwareType`, plus the response model `FirmwareBean`
+(`FirmwareBean.fromJson`), and the UI strings "There is no firmware update version for the
+current printer." / "Er is geen firmware-updateversie voor de huidige printer." — i.e. the call is
+per-(model, current version) and the app shows a "no update" state when the server has no row.
+
+Also present: `com.printer.sdk.operate.UpdateFirmware` in `classes2.dex` and
+`classes3.dex` (the bundled Bluetooth-printer SDK's own upgrade path, with
+`isValidFirmwareHeader` / `firmwareBytes` / `firmwareVersion`), and `@PJL FIRMWARE VERSION=`
+(PJL printer-status query). Neither names a host.
+
+**Note on `metaprint-api.iprtapp.com` (§7):** it does **not** appear anywhere in the app —
+not in any `classes*.dex`, not in `libapp.so`, not in the Flutter asset JSON. The §7 host came
+from the Play listing's privacy-policy URL (a web backend), and the app's own API base is
+`cprint-api.iprtapp.com`. The `/api/v1/firmware/*` routes live on `cprint-api`, not on
+`metaprint-api` — which is why §7's path guessing on `metaprint-api` returned 404/500.
+
+**Model-name check:** `libapp.so` contains no `6181` / `YC3122` / `FICHERO` string. The
+printer-model catalogue (`assets/flutter_assets/assets/beans/all_machine.json`, 267 KB) lists
+non-Fichero models (P6, K911, M1S, A4 printer, Yesido SP11, BWBUP-PT01D, …) with
+`bluetooth_prefix` values — FICHERO is not in it. This app is the *generic AiYin/IPRT* printer
+app, **not** the Fichero app.
+
+### 9.4 Read-only probes of the discovered endpoint (no auth, no writes)
+
+| Request | Result |
+|---|---|
+| `GET https://cprint-api.iprtapp.com/api/v1/firmware/latest` | **404** `Not Found` (handler needs query params) |
+| `GET …?printerModel=FICHERO&firmwareVersion=1.0` | **404** `Not Found` |
+| `GET …?printerModel=6181&firmwareVersion=1.0` | **404** `Not Found` |
+
+The 404 (not 500) says the host is live and routes exist, but the exact parameter set/format
+(`firmwareType`? a device `sn`/`mac`? an auth header?) is not satisfied by a bare model+version
+query. Determining the true contract would need either reading the request builder in the AOT
+code (hard without `jadx`/`blutter`) or an authenticated session. **No firmware binary was
+fetched and no device was touched.**
+
+### 9.5 Verdict
+
+**Path 1 is now RESOLVED at the discovery level.** The OTA surface is:
+
+    base  https://cprint-api.iprtapp.com
+    routes GET /api/v1/firmware/latest   (libapp.so @ 2447678)
+           GET /api/v1/firmware/upgradeN (libapp.so @ 3741474)
+    params printerModel + firmwareVersion (+ firmwareType); response model FirmwareBean
+
+What is still **unanswered**: whether `cprint-api.iprtapp.com` serves a firmware row for a
+FICHERO 6181 / YC3122-P device. Two things argue against it: (a) the model catalogue bundled
+in the app does not list FICHERO at all, and (b) the host rejects the bare
+model+version query. The vendor backend in §7 (`metaprint-api.iprtapp.com`) is a *different*
+service and is not referenced by the app.
+
+**Blocker removed:** the byte-serving path. Use `apkpure.net` (page) + `d.apkpure.net`
+(302) + `data.winudf.com` (COS, supports ranges) with a browser UA and a `apkpure.net`
+Referer — do **not** use `apkpure.com` / `d.apkpure.com` (Cloudflare 403).
+
+**Next step that would finish this (not executed):** decompile `libapp.so` Dart AOT (blutter)
+to read the request builder for `/api/v1/firmware/latest` and learn the exact auth header and
+param encoding, then issue one read-only query for the 6181. Alternatively, a fresh read of
+`libapp.so` around offsets 2,447,678 / 3,741,474 (the string table interleaves Dart names,
+so the adjacent identifiers name the calling class).
