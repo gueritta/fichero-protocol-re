@@ -118,7 +118,9 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
   token** — the staging host (`coreprint-api-stg.iprtapp.com`) accepts the param shape but
   returns `KICK_OUT / 请登入账户`, and the prod host 404s the route, so no `download_url`/firmware
   `.bin` is reachable anonymously. Evidence: `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
-  §9 (APK/byte path), §11 (siblings + `FICHERO_6181` key), §12 (blutter contract).
+  §9 (APK/byte path), §11 (siblings + `FICHERO_6181` key), §12 (blutter contract; §12.5–§12.9 =
+  probes, guest-login disabled, no register route). **Is a 6181 image obtainable read-only?
+  NO** — `FIRMWARE-RESEARCH.md` §7.1.
 
 - **`FF 10 a b c d` payload bytes — still undecoded; the D11 Pro image does not contain the
   frame.** T3 disassembled `NN0000007_D11Pro_V2.3.4` and found the D11 Pro emits only a
@@ -127,7 +129,9 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
   never serialised onto the wire. The 6-byte report is an AiYin A4 / `Fichero6181`-family
   frame, and we have no 6181 image. Unblocks via: a 6181/A4 firmware image to disassemble,
   or a wire capture of a real `FF 10` while forcing an overrun on the 6181. Evidence:
-  `sessions/FF10-SEMANTICS-2026-12-29.md`; tracked as `ISSUES.md` §2 (T3 result).
+  `sessions/FF10-SEMANTICS-2026-12-29.md`, re-confirmed + tightened (SDK never reads
+  `b[2..5]`) in `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; tracked as `ISSUES.md` §2
+  (T3 result).
 
 ## P2 — unverified, low priority
 

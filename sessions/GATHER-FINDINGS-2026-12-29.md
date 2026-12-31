@@ -193,3 +193,36 @@ changed (all evidence in `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`):
 The `FF 10 a b c d` semantics (ISSUES §2) is unchanged: still blocked on a 6181/A4 firmware
 image (now gated behind auth) or a live overrun capture. No firmware row/binary obtained, no
 device touched, nothing flashed.
+
+---
+
+## 9. ADDENDUM (2026-12-31, T1 + T3 final outcomes, folded by T2) — the evidence gap is closed as a *negative*: contract resolved, image not obtainable read-only
+
+Both remaining items of PLAN-NEXT are now **documented outcomes**, not unknowns. The gap did
+not close with a firmware image — it closed by proving the last step needs a human credential.
+
+- **T1 — the firmware request contract is RESOLVED; the only blocker is an `Authorization`
+  token.** `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12 (re-verified §12.8):
+  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address`, headers `x-locale`,
+  `x-locale-fallback: en_US`, `x-time` (epoch s ÷ 60), `x-platform: APP`, `x-app-version`,
+  `x-device-info`, `Authorization` (omitted when empty), `x-session-id`; **no sign/nonce/HMAC**;
+  response `VersionBean`, download field **`link`**; model key `FICHERO_6181`. Probes:
+  staging (`coreprint-api-stg.iprtapp.com`) → `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`
+  (the param shape is accepted, the handler stops at auth); prod → 404 for the route and for
+  every `/api/v1/auth/*` route; guest login (`/api/v1/auth/login-guest`) is **server-side
+  disabled** (`系统配置错误`), and there is no registration route — a token needs a real
+  mailbox/phone + CAPTCHA (§12.9). **Answer to "is a FICHERO_6181 image obtainable?" — no,
+  not read-only.** Recorded as `FIRMWARE-RESEARCH.md` §7.1 and the §7 table row.
+- **T3 — `FF 10 a b c d` semantics: documented NEGATIVE, still open.** The D11 Pro image has
+  no 6-byte `FF 10` frame at all: the only `FF xx` reporter (`0x01028784`) is a **2-byte**
+  `FF <state>` report whose state byte never takes `0x10`, no 6-byte `FF`-led frame builder
+  exists, the overrun path is an internal congestion latch that never serialises, and the
+  vendor SDK (`BaseNormalDevice.isDiscardingDataReport`) only tests
+  `len==6 && b[0]==0xFF && b[1]==0x10` and never reads `b[2..5]`. Missing evidence: a
+  6181/A4 image (now gated behind the token above) or a live capture with forced overrun.
+  Full record `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; `ISSUES.md` §2 updated in place.
+
+Nothing was obtained, flashed or written to any device by either pass. No 6181 image exists on
+either node; the corpus is unchanged (D11 Pro + NIIMBOT only). See `FIRMWARE-RESEARCH.md` §7.1
+for the consolidated verdict.

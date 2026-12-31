@@ -332,7 +332,9 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
   The updater is Android-SDK-only (BLE + the USB bootloader path). *Nuance (2026-12-29):*
   AiYin's support portal does publish one official binary for a **different** model —
   `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` (60 KB, D11 Pro) — see §4b/§9; not ours,
-  not usable on the 6181, but it is a real container to dissect.
+  not usable on the 6181, but it is a real container to dissect. *And the one live channel that
+  does carry a 6181 row (`POST /api/v1/firmware/latest`, §7.1) is behind an account token — so
+  **a 6181 image is not obtainable read-only** (answer: **no**).*
 - **Chip core wording:** `zhiqiandeng/YC3122` docs say "ARM Cortex-M0 + RISC-V dual core";
   the French ecosystem digest says "dual 32-bit RISC" and calls the split not public. The
   BSP/SVD used here is Cortex-M0 (`YC3122.svd` says Cortex-M0, 80 MHz; the RT-Thread port
@@ -366,7 +368,41 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | YC3123 "wide boot header" (32-bit block count at 8..11, sum 12..15, reply byte2=0x55) vs the 6181's `1B 10` frames | Pure hypothesis; never assumed. Closest published YC3122-family analogue |
 | ROM secure boot (RSA verify at download/startup) on this part | Public YC3121 datasheets state it exists; not verified on the 6181. `MSYSCTRL.DEBUG_EN` fused 0 in production per SVD |
 | Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | **Re-fetched 2026-12-29** into `firmware-corpus/d11pro/` (mirrored in repo `corpus/d11pro/`); sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1` **verified** against the recorded audit hash — 107 032-byte raw ARM image, entry 0x01020000, no header magic; its type-4 payload is a **263-byte frame with a 7-byte inner header** (flashSel, pktIdx u32 BE, lenHi, lenLo + 256 data bytes — `sessions/AUDIT-BOOTLOADER-2026-12-29.md` §2.2); format reference only, **not the 6181**; see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` |
-| Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none** (LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger no firmware endpoint, fichero.eu media drivers-only, GitHub/web nil). **2026-12-31: the AiYin/IPRT OTA route is now fully mapped** — `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest` (JSON body `modes`,`sn`,`name`,`model`,`firmware`,`nn`,`mac_address`; response `VersionBean`), model key `FICHERO_6181`; but the prod gateway 404s the route and the staging host (`coreprint-api-stg.iprtapp.com`) accepts the shape then stops at `KICK_OUT / 请登入账户` — **an authenticated `Authorization` token is the only remaining blocker** to a firmware `download_url`. See `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9/§11/§12 |
+| Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none** (LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger no firmware endpoint, fichero.eu media drivers-only, GitHub/web nil). **2026-12-31 (T1, RESOLVED contract):** the AiYin/IPRT OTA surface is fully recovered — `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address`, response `VersionBean` whose download field is **`link`** (not `download_url`); model key `FICHERO_6181`; headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch s ÷ 60), `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization`, `x-session-id`; **no sign/nonce/HMAC**. Auth gate: staging (`coreprint-api-stg.iprtapp.com`) accepts the param shape then answers `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`, prod 404s the route and so does every `/api/v1/auth/*` route; the credential-free `login-guest` is **server-side disabled** (`系统配置错误`). ⇒ **one valid `Authorization` token for a real AiYin/IPRT account is the only remaining blocker** to the `VersionBean.link` and the `.bin`. See `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9/§11/§12 (§12.5–§12.9) |
+
+### 7.1 Firmware obtainability — settled 2026-12-31 (T1 + T3)
+
+**6181 image obtainable? no.**
+
+- The AiYin/IPRT firmware request contract is **resolved and byte-evidenced** (T1,
+  `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12, re-verified §12.8):
+  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `{"modes":["TIP","FORCE"],"sn":…,"name":…,"model":"FICHERO_6181","firmware":…,"nn":…,"mac_address":…}`,
+  headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch seconds ÷ 60),
+  `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization` (omitted when
+  empty), `x-session-id`; **no sign/nonce/HMAC**; response `VersionBean`, download field
+  **`link`**. (§9/§10's `GET` + `printerModel`/`firmwareVersion`/`firmwareType` + `FirmwareBean
+  .download_url` is refuted — that is the cloud-device `FirmwareBean` flow, not this route.)
+- **The gate is auth, not reverse engineering.** `POST` with a filled body on
+  `coreprint-api-stg.iprtapp.com` → `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`;
+  the prod host `cprint-api.iprtapp.com` 404s the route, and so does every `/api/v1/auth/*`
+  route on prod. The credential-free path is closed: `POST /api/v1/auth/login-guest`
+  (`{"identify":<uuid>,"salt":"1"}`) → `400 系统配置错误, 请联系管理员` on staging, 404 on
+  prod — **server-side disabled**. No self-service registration exists in the app; the only
+  route that mints a token (`send-verify-code` → `code-login`) needs a real mailbox/handset
+  the operator controls plus an image CAPTCHA (§12.9).
+- ⇒ **The one blocker is a valid `Authorization` token for a real AiYin/IPRT account** (or
+  an `x-session-id` session). With it, the §12 POST returns the `VersionBean` row and its
+  `link`. Nothing was obtained, flashed or written to any device by any pass.
+- **T3 — `FF 10 a b c d` payload semantics: still open, documented negative.** The D11 Pro
+  image contains **no 6-byte `FF 10` frame at all** — the sole `FF xx` reporter
+  (`0x01028784`) builds a **2-byte** `FF <state>` report whose state byte never takes `0x10`,
+  no 6-byte `FF`-led frame builder exists, and the vendor SDK
+  (`BaseNormalDevice.isDiscardingDataReport`) only tests `len==6 && b[0]==0xFF && b[1]==0x10`
+  and never reads `b[2..5]`. ⇒ the four payload bytes stay undecoded; the missing artefact
+  is a 6181/A4 firmware image (gated behind the token above) or a live `FF 10` capture with
+  forced overrun. Evidence: `sessions/FF10-SEMANTICS-2026-12-29.md` and
+  `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; tracked as `ISSUES.md` §2.
 
 ## 8. Safety rules for anything firmware-related
 
@@ -400,4 +436,6 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | `com.lj.fichero` SDK audit (this session) | app surface: no `7F 55 AA 55 AA`, no `BA C0/C2`, no 0x01000120 write, no VID/PID table; `1B 10` checksum = plain byte-sum; image = raw `.bin` |
 | `Aiyin YC3122p Firmware and Tools.pdf` (French, 9 pp, 59 citations) | secondary digest of the AiYin/YC3122-P ecosystem — no bootloader/usedl protocol; new: app base `0x01010000`, public D11 Pro `.zip`, Secure Boot RSA + anti-rollback posture, tool/PSDK names (`10 FF 20 F1`, `READC VERSION`, BEEPRT Printer Tool, IPRT PSDK) |
 | Firmware-source search (2026-12-29) | `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` — all public channels negative; D11 Pro official .bin downloaded (107 032 B, ARM, 0x01020000) |
+| AiYin MetaPrint 2.6.6 XAPK + blutter Dart-AOT asm (§9/§12/§12.8/§12.9) | the firmware request contract: `POST /api/v1/firmware/latest`, seven-key JSON body, `VersionBean` + `link`, the header set, no sign/nonce; auth gate on staging `KICK_OUT`, prod 404; guest login disabled; no register route |
+| `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md` (T3) | D11 Pro negative re-confirmed + tightened: only a 2-byte `FF <state>` reporter, state byte ≠ `0x10`, no 6-byte `FF`-led frame builder, SDK never reads `b[2..5]` |
 | Dated logs | `sessions/USB-2026-12-29.md`, `sessions/YC3122-BSP-2026-12-29.md`, `sessions/YICHIP-SDK-2026-12-29.md`, `sessions/FINDINGS-2026-12-29.md`, `sessions/USEDL-2026-12-29.md` |

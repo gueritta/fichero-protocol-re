@@ -83,8 +83,48 @@ serialises the latch into a frame.
 `Fichero6181` firmware family, whose image we do not have. The payload bytes stay
 **undecoded from this image**.
 
-**To close:** (a) obtain + disassemble a 6181/A4 firmware image (find its `FF 10`
-reporter the way `0x01028784` was traced here), or (b) capture real `FF 10` payloads on
-the 6181 while forcing an overrun and correlate the payload against bytes-sent.
+### T3 follow-up (2026-12-31) — negative re-confirmed + tightened; still `open`
+
+Re-ran the full image analysis (sha256 re-verified `ddbeaec7…9cbb1`)
+(`sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`). **Verdict unchanged — no decode is possible
+from this image.** New / tightened evidence:
+
+- the sole `FF xx` reporter `0x01028784` re-read instruction-by-instruction: its **only two**
+  callers of the frame sender `0x01024134` are at `0x010287ae` / `0x010287c2`, both with
+  **length 2** (`movs r1,#2`), template word `0x000000ff` at `0x01034c90`; the state byte
+  is `buf[1]`, so a wire `FF 10` would need the state byte = `0x10`, which the setter
+  `0x01028610` never receives (13 callers pass only `0,1,3,4,5,6,9,0xb,0xff`);
+- **no 6-byte `FF`-led frame exists**: the only `strb` site with both `movs #0xff` and
+  `movs #0x10` in its window is `0x0102f4c2`, and its block
+  (`0x0102f494…0x0102f52a`) builds an **`1B 10`** frame (first byte `0x1b` at
+  `0x0102f4ae`, `0x10` at `0x0102f4b2`) — an ESC frame, not `FF 10`;
+- the 4 size-6 `memcpy`/`memset` sites (`0x01022cfa`, `0x01022d06`, `0x01022d16`,
+  `0x01022d7a`) copy 6-byte blocks out of RAM for status/identity replies, never from an
+  `0xff` constant; the only 6-byte frame builders in the image are `01 xx`-led
+  (`0x01022150`, `0x010221bc`, `0x010220b8`);
+- D11 Pro's own overrun signal is the RAM countdown `0x00020086 = 0x32` (written
+  `0x0102fed2` / `0x0102ff12`, read `0x0102b4cc`, `0x0102df96`) plus the hysteresis latch
+  `0x00021070` (set `0x0102faa4`, cleared `0x0102fab8`, read only by `0x0102fa26`) — no
+  wire frame carries it;
+- **vendor SDK gives no field map**: `BaseNormalDevice.isDiscardingDataReport` tests only
+  `len==6 && b[0]==0xFF && b[1]==0x10`; `AiYinA4Device` / `Fichero6181` never read
+  `b[2..5]`; the only payload the SDK does parse is the **2-byte** `FF xx` upload error
+  code (`AiYinUploadErrorCode`, a single-byte bitmask). `resetDiscardingDataState()` is
+  called on connect/disconnect only (`recovered/.../V3/f.java:97`, `V3/a.java:108`).
+
+**To close (unchanged, now precisely named):** (a) obtain + disassemble a 6181/A4 firmware
+image (find its `FF 10` reporter the way `0x01028784` was traced here, then read the writes
+to offsets 2–5), or (b) capture real `FF 10` payloads on the 6181 while forcing an overrun and
+correlate the 4 bytes against bytes-sent. A 6181 `.bin` is currently **not obtainable
+read-only** (answer: **no**): the contract is fully recovered —
+`POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, seven-key JSON body, response
+`VersionBean.link`, no sign/nonce — but staging answers `KICK_OUT / 请登入账户` and prod
+404s, the guest-login route is server-side disabled, and there is no self-service
+registration (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12.5–§12.9; the one
+blocker is a valid `Authorization` token for a real account) — so (b) is the practical path.
+Checked this pass: none of the three on-disk APKs
+(`com.aiyin.metaprint`, `com.aiyin.corecreate`, `com.ayprint.fyhd`) ship the
+`com.luckprinter.sdk_new` layer, and `recovered/` holds only 18 SDK `.java` files (no
+`BaseNormalDevice.java`), so no payload consumer exists on disk either.
 
 ---
