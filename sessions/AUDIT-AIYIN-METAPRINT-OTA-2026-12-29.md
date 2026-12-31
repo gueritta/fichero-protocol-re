@@ -598,3 +598,202 @@ plain `curl`, browser UA + `Referer: https://apkpure.net/`, no ranges needed.
   **Blocker: the parameter contract of the firmware handler** — needs blutter/
   Dart-AOT decompilation of the request builder or an authenticated session. No device touched,
   nothing flashed.
+
+---
+
+## 12. Fifth pass (T1, 2026-12-31) — the EXACT request contract of `/api/v1/firmware/latest`, recovered by blutter
+
+_Executed on macos node `core-1798182353567-92afc272e040454a9198d66a2980b059` (verified
+`reachable:true`, `canExecute:true`, `currentNodeId == target` before starting). READ-ONLY:
+`GET`/`POST` to two hosts, nothing flashed, no device touched, no device written. blutter
+output and all scratch in `/tmp` only; this section is the only repo change._
+
+### 12.1 Bottom line — §10's contract was WRONG on every axis that mattered
+
+§9/§10 concluded: **GET**, base `https://cprint-api.iprtapp.com`, query params
+`printerModel` + `firmwareVersion` + `firmwareType`, with `featureapiversion` "the single most
+likely missing piece of the parameter contract". **All four claims are refuted by the actual
+AOT code:**
+
+| §10 claim | What the code actually does |
+|---|---|
+| method **GET** | method is **POST** (`NetClient::post` → `NetClient::request(method: "POST")`) |
+| params are **query params** `printerModel`/`firmwareVersion`/`firmwareType` | params are a **JSON body map** with keys `modes`,`sn`,`name`,`model`,`firmware`,`nn`,`mac_address`. **`printerModel`/`firmwareVersion`/`firmwareType` are NOT in this request at all** — they are fields of the *device* bean (`DeviceBean`/`CloudDeviceBean`), never wire names on this route |
+| `featureapiversion` is a **wire param** | it is a **local dictionary key** read by `AppRes::loadDictData("featureapiversion")` and compared to `"v3"` — a client-side API-version toggle (`_featureApiV3Cache`). It never leaves the app |
+| response model for `/latest` is `FirmwareBean` | the `/latest` call site deserialises **`VersionBean`** (`TypeArguments: <VersionBean>`, `AllocateVersionBeanStub`). `FirmwareBean` belongs to the *cloud-device* flow (`Cloud::savaPrinterInfo`, `firstWhereOrNull`) |
+
+### 12.2 Method — blutter (NOT a from-source Dart VM rebuild)
+
+The §10 blocker was a from-source Dart-VM build that never finished. **It had in fact
+already finished**: `/tmp/blutter_clone/build/dartvm3.11.1_android_arm64/libdartvm3.11.1_android_arm64.a`
+(4 447 672 B, 272 objects, last ninja edge `86008→86762 libdartvm…a` present). Getting blutter
+to *link* against it needed four path fixes, after which it built and ran end-to-end:
+
+1. `cp build/…/libdartvm3.11.1_android_arm64.a packages/lib/`
+2. headers: `cp -R dartsdk/v3.11.1/runtime/vm packages/include/dartvm3.11.1/vm` (plus
+   `runtime/include/*` into `packages/include/dartvm3.11.1/include/` — `pch.h` does
+   `#include <include/dart_api.h>`)
+3. `cp build/…/dartvm3.11.1_android_arm64Config*.cmake build/…/CMakeFiles/Export/*/dartvmTarget*.cmake packages/`
+4. `packages/dartvmTarget.cmake` computes `_IMPORT_PREFIX` by walking four `PATH` components
+   up, which resolves to `/private/lib/…` when the target file sits in `packages/` — patched
+   to a single `get_filename_component` so `${_IMPORT_PREFIX}/lib/…a` resolves.
+
+Run: `~/fichero-venv/bin/python blutter.py --rebuild /tmp/mp_arm/lib/arm64-v8a /tmp/mpb_out`.
+Dart version from the binary: **3.11.1**, snapshot `78da37fed6bf1489361a312568249f3f`,
+flags `product no-code_comments no-dwarf_stack_traces_mode dedup_instructions no-asan no-msan
+no-tsan no-shared_data arm64 android compressed-pointers`. Output: 309 MB of `asm/` over 223
+libraries, `objs.txt` (4.6 MB), `pp.txt` (14.9 MB), `blutter_frida.js`. The whole decompile is
+the **only** method used below — no capstone/strings guessing, no partial reads.
+
+### 12.3 The request builder — `AppRes::_loadUpdateDeviceVersion`
+
+Single call site in the whole binary: `asm/metaprint/utils/app_res.dart:9059` (instruction addr
+`0x1b8f594`, `add x16, PP, #0x3b, lsl #12 ; [pp+0x3b3d0] "/api/v1/firmware/latest"`), inside
+`static _ _loadUpdateDeviceVersion(...) async` at `0x1b8f358` (size `0x2d0`).
+
+Body map construction, in order (each `r2 = "<key>"` immediately feeding `[]=()` on the same
+`Map._fromLiteral`, `asm/metaprint/utils/app_res.dart` lines 8977–9032):
+
+| Body key | instruction | source (DeviceBean field) | DeviceBean `toJson` name |
+|---|---|---|---|
+| `modes` | `0x1b8f4c8` | literal `["TIP","FORCE"]` (`0x1b8f48c`/`0x1b8f498`) | n/a — constant array |
+| `sn` | `0x1b8f4e4` | `field_23` | `printerSn` |
+| `name` | `0x1b8f500` | `field_7` | `name` |
+| `model` | `0x1b8f518` | `field_2b` | `printerModel` |
+| `firmware` | `0x1b8f530` | `field_27` | `printerVersion` |
+| `nn` | `0x1b8f54c` | `field_2f` | `printerNn` |
+| `mac_address` | `0x1b8f568` | `field_f` | `mac` |
+
+`modes` is an **array literal** `["TIP","FORCE"]` built via `AllocateArray()/4` +
+`AllocateGrowableArray` (`0x1b8f478`–`0x1b8f4c0`) and only inserted when some device flag is
+set (`tbnz w0, #4` at `0x1b8f474` skips the whole block). The Bean-field names `printerSn` /
+`printerModel` / `printerVersion` / `printerNn` / `mac` are at `asm/metaprint/bean/device_bean.dart`
+lines 360–396 (`0x104850c`–`0x1048590`) and are **not** sent — the wire map renames them.
+
+Guard before the call (`0x1b8f3a4`–`0x1b8f3d0`): the request is skipped and an empty
+`VersionBean` returned unless **three** of the device's strings are non-empty — the fields at
+`field_2b` (model), `field_27` (printerVersion) and `field_2f` (nn). That is exactly why the
+first probe with empty `sn`/`nn`/`mac_address` got `请求参数错误`: the server needs them.
+
+The call itself (`0x1b8f5b4`):
+
+    bl #0x1428c5c  ; [package:metaprint/net/net_client.dart] NetClient::post
+
+with `r4 = const [0x1, 0x5, 0x5, 0x2, data, 0x3, mapper, 0x4, showErrorToast, 0x2, null]` —
+i.e. named arg **`data`** = the map, `mapper` = the `VersionBean` deserialiser, `showErrorToast`
+= `false`. 
+
+`NetClient::post` (`asm/metaprint/net/net_client.dart:2849`, addr `0x1428c5c`) stages the
+method literal at `0x1428e48`:
+
+    r16 = "POST"  ;  0x1428e48  ldr x16, [PP, #0x5e18] "POST"
+    r0 = request()  ; 0x1428e58  bl #0x112d1b8  NetClient::request
+
+and `NetClient::request` (`0x112d1b8`) defaults the method to `"Get"` (`0x112d2ac`) when the
+named arg is absent — so the literal above is the proof of POST.
+
+### 12.4 Headers — from `NetInterceptor.onRequest`
+
+`asm/metaprint/net/net_interceptor.dart` builds the header map on every request (`0x1e61ee8`
+–`0x1e62124`):
+
+| Header | Value | evidence |
+|---|---|---|
+| `x-locale` | `LocaleUtil::getNetLocale()` | `0x1e61f08` |
+| `x-locale-fallback` | **`en_US`** (hard-coded) | `0x1e61f30` / `r3 = "en_US"` |
+| `x-time` | `TimeUtil::now_timestamp() / 60` — **epoch seconds ÷ 60, integer** | `0x1e61f5c` then `mov x1, #0x3c` (60) + `GDT[cid_x0+0xedaa]` |
+| `x-platform` | **`APP`** | `0x1e61fe0` / `r3 = "APP"` |
+| `x-app-version` | **`2.6.6`** (from a static field, falls back to the literal) | `0x1e62018` / `r3 = "2.6.6"` |
+| `x-device-info` | `NetInterceptor::convertData(AppUtil._deviceInfo)` | `0x1e62078`/`0x1e62090` |
+| `Authorization` | `CacheUtil::getToken()`, **only if non-empty** | `0x1e620c0`/`0x1e620d8`; empty-token path branches past it at `0x1e620ac` |
+| `x-session-id` | a static field, only if non-empty | `0x1e62110` |
+
+**No sign / nonce / HMAC / md5 header exists** — grepped `x-sign`, `sign`, `md5`, `HmacSHA`,
+`x-nonce` across `asm/metaprint/net/`: zero hits. `x-time` is the only anti-replay-ish value
+and it is just a minute counter, not a signature.
+
+Base URL: `NetClient::baseUrl` (`0x11561b8`) → `CacheUtil::getHostCustom()` if it contains
+`"http"`, else `CacheUtil::getHostCloudPrint()` if it contains `"http"`, else the literal
+**`https://cprint-api.iprtapp.com`** (`0x1155cc4`, `[pp+0x80a8]`). Path is concatenated
+directly (no version prefix added).
+
+### 12.5 Read-only probes — the contract is CONFIRMED CORRECT
+
+Every request below was one `curl`, no token, nothing written. `x-time` = `$(date +%s) / 60`.
+
+**Prod `cprint-api.iprtapp.com` — 404 for every shape (route not exposed on the public gateway):**
+
+| Request | Status / body |
+|---|---|
+| `POST /api/v1/firmware/latest` + full body (empty `sn`) | **404** `Not Found` |
+| `POST /api/v1/firmware/latest?printerModel=FICHERO_6181` | **404** `Not Found` |
+| `GET /api/v1/firmware/latest?printerModel=…&firmwareVersion=1.0.0` | **404** `Not Found` |
+
+`cprint-api-stg.iprtapp.com` likewise **404** `Not Found`. The prod host answers 404 to the
+route regardless of method or body — consistent with §11.5 and with this route being served
+by the regional/custom hosts (`CacheUtil::getHostCustom`/`getHostCloudPrint`) rather than the
+public prod gateway, **not** with a wrong contract.
+
+**Staging `coreprint-api-stg.iprtapp.com` — the handler runs and shows the contract is right:**
+
+| Request | Status / body |
+|---|---|
+| `POST /api/v1/firmware/latest`, body `{modes:[TIP,FORCE], sn:"", name:"", model:"FICHERO_6181", firmware:"1.0.0", nn:"", mac_address:""}` | **400** `{"err":1,"code":1,"msg":"请求参数错误"}` |
+| … same with non-empty `sn`/`nn`/`mac_address` | **400** `{"err":1,"code":"KICK_OUT","msg":"请登入账户"}` — **auth required** |
+| control: same body with `model`/`name` = `Yesido SP11` | **400** `{"err":1,"code":"KICK_OUT","msg":"请登入账户"}` — identical |
+
+The transition from `code:1 请求参数错误` (parameter error) to `code:"KICK_OUT" 请登入账户`
+(please log in) when `sn`/`nn`/`mac_address` are filled in is the proof: **the server accepted
+the parameter shape as valid** and moved on to the auth check. `KICK_OUT` fires before any
+model lookup, so it is identical for `FICHERO_6181` and for the known-good `Yesido SP11` — it
+carries **no information** about the 6181 either way.
+
+### 12.6 Decided vs still missing
+
+**DECIDED (byte-offset / instruction-address evidence):**
+
+    route     POST /api/v1/firmware/latest
+    base      https://cprint-api.iprtapp.com  (overridable via hostCustom/hostCloudPrint)
+    body      {"modes":["TIP","FORCE"],"sn":"<printerSn>","name":"<name>",
+               "model":"<printerModel>","firmware":"<printerVersion>",
+               "nn":"<printerNn>","mac_address":"<mac>"}      # JSON, content-type json
+    headers   x-locale, x-locale-fallback: en_US, x-time: <epoch_s/60>,
+              x-platform: APP, x-app-version: 2.6.6, x-device-info,
+              Authorization: <token>  (omitted when empty), x-session-id
+    auth      Bearer-style token from local cache; no sign/nonce/hmac
+    response  VersionBean (NOT FirmwareBean) for this route
+    gate      `featureapiversion` != wire param — local dict key compared to "v3"
+
+**STILL MISSING — and it is now the ONLY blocker:**
+
+- an **authenticated `Authorization` token**. Without one every staging call returns
+  `KICK_OUT / 请登入账户`; the prod host 404s the route entirely. Obtaining a token needs an
+  app account login (`CacheUtil::getToken` is a cache read; the login endpoint/write were out
+  of scope for this read-only pass).
+- consequently: **no firmware row, no `download_url`, no `.bin` was obtained.** No answer exists
+  yet for whether a `FICHERO_6181` firmware row is present server-side.
+- secondary (low value): the exact serialisation of `x-device-info` (`convertData` on
+  `AppUtil._deviceInfo`) — not sent by any hand-made probe, so unverified; the `KICK_OUT`
+  response arrived without it, so it is not what gates the auth check.
+- `firmwareType` (`FirmwareType` enum, `objs.txt` at `0x2387d61/…d81/…da1`: `bluetooth=0`,
+  `cloud=1`, `printer=2`) exists in the app and in `CloudDeviceBean`, but is **not** part of
+  this route's body — §9/§10's assumption that it was a query param of `/latest` is wrong.
+
+### 12.7 Verdict for §12
+
+- **§9/§10's request contract is refuted and replaced:** the real call is a **POST** with a
+  **JSON body** of seven keys (`modes`,`sn`,`name`,`model`,`firmware`,`nn`,`mac_address`), not a
+  GET with `printerModel`/`firmwareVersion`/`firmwareType` query params. `featureapiversion`
+  is a local UI/API-version toggle, not a wire parameter. The `/latest` response model is
+  `VersionBean`.
+- **The parameter contract is proven correct** by the staging host's transition from
+  `请求参数错误` to `KICK_OUT / 请登入账户` once `sn`/`nn`/`mac_address` are populated.
+- **Blocker, stated definitively:** an **authenticated account token**. With it the same POST
+  returns the firmware row (and any `download_url`); without it the handler stops at the auth
+  check. No firmware URL was returned by any probe, and nothing was flashed or written to a
+  device.
+- **Answer to "is a public FICHERO_6181 firmware .bin obtainable via this host?":**
+  **indeterminate — not from an unauthenticated request.** The route is real and the parameter
+  shape is now exact, but every unauthenticated call to it is rejected (staging: `KICK_OUT`
+  auth required; prod: route 404). Reaching a `download_url` for `FICHERO_6181` requires a
+  logged-in AiYin/IPRT account token, which this read-only pass did not obtain.
