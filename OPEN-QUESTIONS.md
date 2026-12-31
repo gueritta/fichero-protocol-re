@@ -106,21 +106,34 @@ Two items were worked on 2026-12-29 and came back **negative for want of the evi
 closed. Neither is a test to run here; both need a source we cannot reach from the Mac.
 
 - **AiYin MetaPrint (`com.aiyin.metaprint`) OTA endpoint — RESOLVED 2026-12-31 (APK obtained;
-  contract recovered).** The earlier "still unknown" state is superseded. The XAPK was obtained
-  via the unblocked `apkpure.net` → `d.apkpure.net` → `data.winudf.com` (Tencent COS) door
-  (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9), and blutter decompiled its Dart AOT
-  to recover the exact call (§12). The real surface is **not** `metaprint-api.iprtapp.com` — it
-  is `https://cprint-api.iprtapp.com` with **`POST /api/v1/firmware/latest`** (JSON body keys
-  `modes`,`sn`,`name`,`model`,`firmware`,`nn`,`mac_address`; response `VersionBean`), plus
-  `POST /api/v1/firmware/upgradeN`. `featureapiversion` is a local dict toggle, not a wire
+  contract recovered; authenticated probe run).** The earlier "still unknown" state is
+  superseded. The XAPK was obtained via the unblocked `apkpure.net` → `d.apkpure.net` →
+  `data.winudf.com` (Tencent COS) door (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
+  §9), and blutter decompiled its Dart AOT to recover the exact call (§12). The live surface on
+  the metaprint host is `https://metaprint-api.iprtapp.com` with **`POST
+  /api/v1/firmware/latest`** (JSON body keys `modes`,`sn`,`name`,`model`,`firmware`,`nn`,
+  `mac_address`; response `VersionBean`), plus `POST /api/v1/firmware/upgradeN` and
+  `POST /api/v1/firmware/upgrade`. `featureapiversion` is a local dict toggle, not a wire
   param. The model key for the FICHERO is **`FICHERO_6181`** (present in the shared AiYin
-  `all_machine.json`; §11 corrects §9.3). **Remaining blocker: an authenticated `Authorization`
-  token** — the staging host (`coreprint-api-stg.iprtapp.com`) accepts the param shape but
-  returns `KICK_OUT / 请登入账户`, and the prod host 404s the route, so no `download_url`/firmware
-  `.bin` is reachable anonymously. Evidence: `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
-  §9 (APK/byte path), §11 (siblings + `FICHERO_6181` key), §12 (blutter contract; §12.5–§12.9 =
-  probes, guest-login disabled, no register route). **Is a 6181 image obtainable read-only?
-  NO** — `FIRMWARE-RESEARCH.md` §7.1.
+  `all_machine.json`; §11 corrects §9.3). **The auth blocker is gone — and so is the row:**
+  a real AiYin account token was obtained and used (§12.10, commit `2922a40`);
+  `POST /api/v1/firmware/latest` with the §12.3 body + `Authorization` returns **`200
+  {"err":0}` with no `data` key** for `FICHERO_6181` (current and lower version) and for
+  control `Yesido SP11`; empty `sn`/`nn`/`mac_address` still gives `400 Invalid request
+  parameters`, `upgradeN` gives `500 Access unavailable`. §12.11 (commit `7ebf8d1`) sharpens
+  it: `{"err":0}` with no `data` comes back for **every** model including nonsense
+  `unknown-model-xyz`, so this is not a model lookup miss — the route never serves a row to
+  this account class. `upgrade` is a post-flash **outcome write** (`sn`+`result`
+  `SUCCESS|FAIL`), not a source; `x-metaprint-api-stg.iprtapp.com` is a separate tenant; the
+  token does not cross hosts (`KICK_OUT` on `coreprint-api-stg`); OSS bucket
+  `ayn-labelix-cn-shenzhen` → `403 AccessDenied`; `/api/v1/device/structure` 404,
+  `/api/v1/dictionary/picker` 404, `/api/v1/public/device/info` 500. **Remaining blockers:
+  a privileged account, a factory/after-sales endpoint, or an official vendor distribution
+  channel.** Evidence: `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9 (APK/byte path),
+  §11 (siblings + `FICHERO_6181` key), §12 (blutter contract), §12.5–§12.9 (probes,
+  guest-login disabled, no register route), §12.10–§12.11 (authenticated probe + negatives).
+  **Is a 6181 image obtainable? NO** — not obtainable: auth passed, no firmware record
+  exposed; the remaining routes are writes or account-bound. `FIRMWARE-RESEARCH.md` §7.1.
 
 - **`FF 10 a b c d` payload bytes — still undecoded; the D11 Pro image does not contain the
   frame.** T3 disassembled `NN0000007_D11Pro_V2.3.4` and found the D11 Pro emits only a

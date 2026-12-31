@@ -226,3 +226,11 @@ not close with a firmware image — it closed by proving the last step needs a h
 Nothing was obtained, flashed or written to any device by either pass. No 6181 image exists on
 either node; the corpus is unchanged (D11 Pro + NIIMBOT only). See `FIRMWARE-RESEARCH.md` §7.1
 for the consolidated verdict.
+
+**Post-addendum (2026-12-31, commits `2922a40` / `7ebf8d1`):** the auth gate above was
+**passed** — a real AiYin account token was obtained and `POST
+https://metaprint-api.iprtapp.com/api/v1/firmware/latest` returns `200 {"err":0}` with no
+`data` for **every** model (incl. `FICHERO_6181` and nonsense `unknown-model-xyz`), while the
+remaining firmware routes are writes or account-bound and OSS is `403` — so **the obtainability
+verdict stands: 6181 image obtainable? no** (not obtainable — auth passed, no firmware record
+exposed); `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12.10–§12.11.

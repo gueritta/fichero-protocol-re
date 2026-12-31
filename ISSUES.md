@@ -115,13 +115,16 @@ from this image.** New / tightened evidence:
 **To close (unchanged, now precisely named):** (a) obtain + disassemble a 6181/A4 firmware
 image (find its `FF 10` reporter the way `0x01028784` was traced here, then read the writes
 to offsets 2–5), or (b) capture real `FF 10` payloads on the 6181 while forcing an overrun and
-correlate the 4 bytes against bytes-sent. A 6181 `.bin` is currently **not obtainable
-read-only** (answer: **no**): the contract is fully recovered —
+correlate the 4 bytes against bytes-sent. A 6181 `.bin` is currently **not obtainable**
+(answer: **no**): the contract is fully recovered —
 `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, seven-key JSON body, response
-`VersionBean.link`, no sign/nonce — but staging answers `KICK_OUT / 请登入账户` and prod
-404s, the guest-login route is server-side disabled, and there is no self-service
-registration (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12.5–§12.9; the one
-blocker is a valid `Authorization` token for a real account) — so (b) is the practical path.
+`VersionBean.link`, no sign/nonce — and the auth gate has since been **passed**: a real
+account token was obtained and the authenticated call returns `200 {"err":0}` with **no
+`data`** for every model (incl. nonsense `unknown-model-xyz`), so the store serves no 6181
+row to this account class (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
+§12.5–§12.11). The remaining routes are writes or account-bound — a privileged account, a
+factory/after-sales endpoint, or an official vendor distribution channel — so (b) is the
+practical path.
 Checked this pass: none of the three on-disk APKs
 (`com.aiyin.metaprint`, `com.aiyin.corecreate`, `com.ayprint.fyhd`) ship the
 `com.luckprinter.sdk_new` layer, and `recovered/` holds only 18 SDK `.java` files (no

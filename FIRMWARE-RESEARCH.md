@@ -333,8 +333,9 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
   AiYin's support portal does publish one official binary for a **different** model —
   `NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` (60 KB, D11 Pro) — see §4b/§9; not ours,
   not usable on the 6181, but it is a real container to dissect. *And the one live channel that
-  does carry a 6181 row (`POST /api/v1/firmware/latest`, §7.1) is behind an account token — so
-  **a 6181 image is not obtainable read-only** (answer: **no**).*
+  could carry a 6181 row (`POST /api/v1/firmware/latest`, §7.1) was then probed **with** a real
+  account token: it answers `{"err":0}` with no `data` for **every** model — so **a 6181 image
+  is not obtainable** (answer: **no**); the blocker is no longer auth.*
 - **Chip core wording:** `zhiqiandeng/YC3122` docs say "ARM Cortex-M0 + RISC-V dual core";
   the French ecosystem digest says "dual 32-bit RISC" and calls the split not public. The
   BSP/SVD used here is Cortex-M0 (`YC3122.svd` says Cortex-M0, 80 MHz; the RT-Thread port
@@ -368,7 +369,7 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 | YC3123 "wide boot header" (32-bit block count at 8..11, sum 12..15, reply byte2=0x55) vs the 6181's `1B 10` frames | Pure hypothesis; never assumed. Closest published YC3122-family analogue |
 | ROM secure boot (RSA verify at download/startup) on this part | Public YC3121 datasheets state it exists; not verified on the 6181. `MSYSCTRL.DEBUG_EN` fused 0 in production per SVD |
 | Public official AiYin firmware archive (`NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip`, D11 Pro only) | **Re-fetched 2026-12-29** into `firmware-corpus/d11pro/` (mirrored in repo `corpus/d11pro/`); sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1` **verified** against the recorded audit hash — 107 032-byte raw ARM image, entry 0x01020000, no header magic; its type-4 payload is a **263-byte frame with a 7-byte inner header** (flashSel, pktIdx u32 BE, lenHi, lenLo + 256 data bytes — `sessions/AUDIT-BOOTLOADER-2026-12-29.md` §2.2); format reference only, **not the 6181**; see `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` |
-| Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none** (LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger no firmware endpoint, fichero.eu media drivers-only, GitHub/web nil). **2026-12-31 (T1, RESOLVED contract):** the AiYin/IPRT OTA surface is fully recovered — `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address`, response `VersionBean` whose download field is **`link`** (not `download_url`); model key `FICHERO_6181`; headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch s ÷ 60), `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization`, `x-session-id`; **no sign/nonce/HMAC**. Auth gate: staging (`coreprint-api-stg.iprtapp.com`) accepts the param shape then answers `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`, prod 404s the route and so does every `/api/v1/auth/*` route; the credential-free `login-guest` is **server-side disabled** (`系统配置错误`). ⇒ **one valid `Authorization` token for a real AiYin/IPRT account is the only remaining blocker** to the `VersionBean.link` and the `.bin`. See `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9/§11/§12 (§12.5–§12.9) |
+| Any public FICHERO_6181 firmware image / source | **Searched 2026-12-29 → none** (LuckyJingle `public/firmware` + `check2` empty for real SN, Swagger no firmware endpoint, fichero.eu media drivers-only, GitHub/web nil). **2026-12-31 (T1, RESOLVED contract):** the AiYin/IPRT OTA surface is fully recovered — `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address`, response `VersionBean` whose download field is **`link`** (not `download_url`); model key `FICHERO_6181`; headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch s ÷ 60), `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization`, `x-session-id`; **no sign/nonce/HMAC**. Auth gate: staging (`coreprint-api-stg.iprtapp.com`) accepts the param shape then answers `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`, prod 404s the route and so does every `/api/v1/auth/*` route; the credential-free `login-guest` is **server-side disabled** (`系统配置错误`). **2026-12-31 later (T1, authenticated probe, §12.10–§12.11):** a real AiYin account token was obtained and used — `POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` with the §12.3 body + `Authorization` returns **`200 {"err":0}` with no `data` key** for `FICHERO_6181`, for a lower firmware version, for control `Yesido SP11`, **and for nonsense `unknown-model-xyz`** — i.e. the auth gate is passed but the route returns no firmware row to this account class, so no `link` and no `.bin`; the other two firmware routes are writes (`/api/v1/firmware/upgradeN` → 500, `/api/v1/firmware/upgrade` = post-flash outcome report), the OSS bucket is private (`403 AccessDenied`) and the catalogue routes are 404/500. ⇒ **not obtainable — auth passed, no firmware record exposed; remaining routes are writes or account-bound** (privileged account / factory-after-sales endpoint / vendor channel). See `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §9/§11/§12 (§12.5–§12.11) |
 
 ### 7.1 Firmware obtainability — settled 2026-12-31 (T1 + T3)
 
@@ -383,7 +384,8 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
   empty), `x-session-id`; **no sign/nonce/HMAC**; response `VersionBean`, download field
   **`link`**. (§9/§10's `GET` + `printerModel`/`firmwareVersion`/`firmwareType` + `FirmwareBean
   .download_url` is refuted — that is the cloud-device `FirmwareBean` flow, not this route.)
-- **The gate is auth, not reverse engineering.** `POST` with a filled body on
+- **The gate is auth, not reverse engineering** — and that gate was then found to be *passed,
+  not sufficient* (next bullets). Anonymous `POST` with a filled body on
   `coreprint-api-stg.iprtapp.com` → `400 {"err":1,"code":"KICK_OUT","msg":"请登入账户"}`;
   the prod host `cprint-api.iprtapp.com` 404s the route, and so does every `/api/v1/auth/*`
   route on prod. The credential-free path is closed: `POST /api/v1/auth/login-guest`
@@ -391,17 +393,38 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
   prod — **server-side disabled**. No self-service registration exists in the app; the only
   route that mints a token (`send-verify-code` → `code-login`) needs a real mailbox/handset
   the operator controls plus an image CAPTCHA (§12.9).
-- ⇒ **The one blocker is a valid `Authorization` token for a real AiYin/IPRT account** (or
-  an `x-session-id` session). With it, the §12 POST returns the `VersionBean` row and its
-  `link`. Nothing was obtained, flashed or written to any device by any pass.
+- **Auth is NOT the blocker — the token was obtained and the gate passed (§12.10,
+  commit `2922a40`).** A real AiYin account (created on the **metaprint** hosts, not the
+  staging coreprint host) yields a valid `Authorization` JWT; `POST
+  https://metaprint-api.iprtapp.com/api/v1/firmware/latest` with the exact §12.3 body **and**
+  that token returns **`200 {"err":0}` with no `data` key** — for `FICHERO_6181` at the
+  current and at a lower version, and for the known-good control `Yesido SP11`. The
+  `VersionBean` is therefore never handed out: no `link`, no `.bin`. (The
+  empty-`sn`/`nn`/`mac_address` case still answers `400 Invalid request parameters`, which
+  confirms the guard of §12.3 runs on a live, authenticated handler.)
+- **Sharpened: the route returns the empty envelope for EVERY model (§12.11, commit
+  `7ebf8d1`)** — including nonsense `unknown-model-xyz`, so it is **not** a model lookup miss:
+  this endpoint yields `{"err":0}` with no `data` unconditionally for this caller, i.e. **no
+  firmware record is exposed by this service to this account class**. Everything else in the
+  app's surface is closed too: `/api/v1/firmware/upgradeN` → `500 Access unavailable`;
+  `/api/v1/firmware/upgrade` is a post-flash **outcome write** (`sn` + `result`
+  `SUCCESS|FAIL`), not a source; the staging host `x-metaprint-api-stg.iprtapp.com` is a
+  separate tenant (login 400, the metaprint token gives `KICK_OUT` there and on
+  `coreprint-api-stg`); the OSS bucket `ayn-labelix-cn-shenzhen.oss-cn-shenzhen.aliyuncs.com`
+  → `403 AccessDenied`; `/api/v1/device/structure` 404, `/api/v1/dictionary/picker` 404,
+  `/api/v1/public/device/info` 500.
+- ⇒ **Verdict — not obtainable: auth passed, no firmware record exposed; the remaining routes
+  are writes or account-bound** (a different/privileged account, a factory/after-sales
+  endpoint not present in the metaprint client, or an official vendor distribution channel
+  outside the API). Nothing was obtained, flashed or written to any device by any pass.
 - **T3 — `FF 10 a b c d` payload semantics: still open, documented negative.** The D11 Pro
   image contains **no 6-byte `FF 10` frame at all** — the sole `FF xx` reporter
   (`0x01028784`) builds a **2-byte** `FF <state>` report whose state byte never takes `0x10`,
   no 6-byte `FF`-led frame builder exists, and the vendor SDK
   (`BaseNormalDevice.isDiscardingDataReport`) only tests `len==6 && b[0]==0xFF && b[1]==0x10`
   and never reads `b[2..5]`. ⇒ the four payload bytes stay undecoded; the missing artefact
-  is a 6181/A4 firmware image (gated behind the token above) or a live `FF 10` capture with
-  forced overrun. Evidence: `sessions/FF10-SEMANTICS-2026-12-29.md` and
+  is a 6181/A4 firmware image (not reachable through the API — §12.10–§12.11) or a live
+  `FF 10` capture with forced overrun. Evidence: `sessions/FF10-SEMANTICS-2026-12-29.md` and
   `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; tracked as `ISSUES.md` §2.
 
 ## 8. Safety rules for anything firmware-related
