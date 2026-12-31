@@ -108,6 +108,17 @@ would have to hand over. Do not expect the web to produce it.
 | `https://www.aiyin.com/wp-json/wp/v2/search?search=firmware` | 200, 20 hits — all blog posts (marketing), **zero firmware files** |
 | `https://www.aiyin.com/wp-json/wp/v2/search?search=6181` | 200, `[]` |
 | `https://www.aiyin.com/wp-json/wp/v2/media` (offsets 0/100/200/300, 400 items) | 200 — **only images** (webp/png/jpeg/svg); no zip/exe/bin media at all |
+| `https://www.aiyin.com/sitemap_index.xml` | 200 — 7 sitemaps (post/page/**download**/faq/product/…); `download-sitemap.xml` = **1.1 MB**, 39 unique EN download pages |
+| `https://www.aiyin.com/download-sitemap.xml` | 200 — the 39 download entries are **all drivers + instruction manuals** (A4L driver, A40s/A4L manuals). grep `firmware|6181|fichero` → **0** (only `a4l` driver/manual + `a40s`) |
+| `https://www.aiyin.com/wp-json/wp/v2/download?per_page=100` (custom post type `download`) | 200 — **39 entries**: drivers (Windows/macOS/Linux, by brand) + manuals; `search=6181` → `[]`, `search=FICHERO` → `[]`, `search=firmware` → `[]`, `search="A4 printer"` → 1 (A4L driver). **No firmware entry exists in the vendor's own CMS.** |
+| `https://www.aiyin.com/wp-json/wp/v2/faq?search=6181|FICHERO|firmware` | 200 — `[]` for all three |
+| `https://www.aiyin.com/wp-json/wp/v2/posts?search=6181` | 200 — `[]`; `search=firmware` → 16 blog posts (marketing) |
+| `https://download.aiyin.com/…` (the Qiniu/R2 host a `vendor/download.php` link redirects to) | **403 AccessDenied** on `/` and `/Downloads/` (bucket-level; presigned URLs only — a bare key fetch is 403) |
+| `https://download.aiyin.com/Downloads/*` guessed keys — 22 probes: `6181.bin`, `FICHERO_6181.bin`, `FICHERO_6181_V3.0.0_YC.bin`, `A4.bin`, `AiYin_A4.bin`, `FICHERO_6181.zip`, `firmware.zip`, `Firmware/`, `6181`, `FICHERO_6181`, … | **403 on every one** (bucket refuses unauthenticated reads; no positive hit, no way to enumerate) |
+| `http://download.fy-hd.com/` (metaprint APK host from the landing page) | 403 AccessDenied (bucket root) |
+| `https://www.ayprint.com/`, `https://www.ayprint.com/robots.txt` | no DNS (000) — `com.ayprint.fyhd`'s brand has no live site |
+| `https://www.a-print.com/` | 200 (Wix, 811 KB) — unrelated brand |
+| `https://www.aiyin.com/robots.txt` | 200 — only `Disallow /wp-admin/ …`, sitemap pointer |
 | `https://www.aiyin.com/?s=firmware` | 200 (187 941 B) — same blog hits |
 | `https://aiyinprint.aiyin.com/` → `/apps/landing/` | 302→200 — app + driver links (`fs.iprtapp.com`); **no firmware** |
 | `https://store.aiyin.com/` | 200 but empty shell (ICP footer only) |
