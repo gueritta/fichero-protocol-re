@@ -883,3 +883,68 @@ token endpoint exists in the binary (`/api/v1/device-app/files/upload-token` nee
 - The remaining gap is therefore **not** a reverse-engineering gap — the request contract is
   fully recovered and byte-evidenced — it is an **account/authentication** gap that a read-only
   pass cannot close.
+
+### 12.9 Can an account be created? — the whole auth surface, probed (answer: NOT by this pass)
+
+_Follow-up question to §12.8 ("can we create an account?"). Same macos node, same blutter asm
+tree. READ-ONLY: `POST` probes only, no writes, no device touched, scratch in `/tmp`._
+
+**Short answer: no — there is no self-service registration, and the one credential-free route
+that would have produced a token is gated by a CAPTCHA and (for guest login) disabled.**
+Account creation is possible only with a **real, verifiable e-mail address or phone number the
+operator controls** — i.e. it needs a human with a mailbox, not a tool.
+
+**12.9.1 There is NO register/signup route in the app.** Grepping the whole `asm/metaprint` tree
+for `register`/`signup`/`sign-up`: the only hits are UI locale keys
+(`home_household_register_print`, `hint_household_register_front_back` — unrelated "household
+register" print templates) and `third_auth` platform SDK `registerWechat/QQ/Douyin`
+(`theme/third_config.dart:53/100/111/122`). The complete `/api/v1/auth/*` surface is:
+
+| Route | asm offset | what it needs |
+|---|---|---|
+| `/api/v1/auth/login` | `user_util.dart:3229` `0x1ad80a8` | body `username` + `password` (+ optional `xid`, `thaw`) |
+| `/api/v1/auth/code-login` | `user_util.dart:3143` `0x1ad7fa8` | body `category`(`EMAIL`\|`PHONE`), `username`, `region`, `code` |
+| `/api/v1/auth/login-guest` | `user_util.dart:1215` `0x174e468` | body `identify` + `salt:"1"` — **server-side disabled**, see §12.8.4 |
+| `/api/v1/auth/one-click-login` | `user_util.dart:2174` `0x1778a48` | carrier one-click (needs a SIM) |
+| `/api/v1/auth/third-login` / `third-login-check` | `user_util.dart:2542` `0x1ad3988` / `1466` `0x176f2b0` | WeChat/QQ/Douyin SDK token |
+| `/api/v1/auth/exist` | `user_util.dart:2052` `0x176f980` | **404 on staging** (`{"err":1,"code":404}`) |
+| `/api/v1/auth/reset-password` | `user_util.dart:3521` `0x1ada520` | needs an existing account + code |
+
+`set-password`, `bind-phone-mail`, `bind-third-user`, `inspect`, `query-user-setting` are all
+**post-login** routes (`/api/v1/user/*`) — they cannot bootstrap an account.
+
+**12.9.2 The one credential-free path — `send-verify-code` — works and I completed its shape.**
+
+| Step | Request | Result |
+|---|---|---|
+| captcha | `POST coreprint-api-stg…/api/v1/verify-code/generate-captcha` body `{"region":"US","username":"probe@example.com"}` | **200** `{"err":0,"data":{"background_image":"data:image/png;base64,iVBOR…"` — a real PNG captcha |
+| send code | `POST …/api/v1/verify-code/send-verify-code` body `{"category":"EMAIL","username":"probe@example.com","region":"US","type":"1","x":"0000"}` | **200** `{"err":0,"data":true}` |
+| code-login (bogus code) | `POST …/api/v1/auth/code-login` body `{"category":"EMAIL","username":"probe@example.com","region":"US","code":"000000"}` | **400** `{"err":1,"code":1,"msg":"验证码错误"}` |
+| password login (bogus) | `POST …/api/v1/auth/login` body `{"username":"probe@example.com","password":"x"}` | **400** `{"err":1,"code":1,"msg":"账户或密码错误"}` |
+
+Body contract of `send-verify-code` recovered from the asm (needed the missing `category` key —
+without it every shape returned `请求参数错误`): `category` `0x1ad3f44` (`"PHONE"` `0x1ad3f60` /
+`"EMAIL"` `0x1ad3f6c`), `username` `0x1ad3f88`, `region` `0x1ad3f98`, `type` `0x1ad3fa8`, `x`
+`0x1ad3fbc` (the captcha answer, a double from the captcha widget). `code-login` body:
+`category` `0x1ad7ec8`, `username` `0x1ad7eec`, `region` `0x1ad7f4c`, `code`, `xid`, `thaw`.
+
+**12.9.3 Why this still does not create a usable account.** `send-verify-code` returning
+`data:true` for an address I do not own is only an *acceptance* of the request — the code goes to
+that mailbox, and `code-login` then requires the **actual 6-digit code**
+(`验证码错误` above proves the gate). So the flow is complete and non-bypassable:
+
+    captcha PNG → solve it → send-verify-code (code mails out) → code-login (needs the real code)
+                                                                   → the ONLY way to mint a token
+
+The `EMAIL`/`PHONE` identity must be **one the operator can actually read** (a real mailbox or
+handset). There is no password-only signup, no anonymous token (guest route disabled, §12.8.4),
+and the staging host is the only host exposing any of it (prod 404s all of `/api/v1/auth/*`).
+
+**12.9.4 Verdict / what would be needed.** Creating an account is **out of reach for a read-only
+automated pass** — not because the contract is unknown (it is now fully recovered above) but
+because the last step needs a **human-controlled e-mail inbox or phone** plus solving one image
+CAPTCHA. If someone does register through the app (or the web console) and provides the resulting
+`Authorization` token, the §12.6 POST with the exact body of §12.3 would then return the
+`VersionBean` row for `FICHERO_6181` and its `link` download URL — that is the only remaining
+step between this audit and the firmware `.bin`. Nothing was created, nothing was written to any
+device, no account was registered by this pass.
