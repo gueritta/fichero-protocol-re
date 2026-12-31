@@ -74,6 +74,19 @@ class Probe:
         await asyncio.sleep(wait if wait is not None else self.timeout)
         return b"".join(self.replies)
 
+    async def health(self) -> bool:
+        """Liveness check: model query 10 FF 20 F0 should answer `FICHERO_6181`.
+
+        Returns True if the printer is still responding, False if silent.
+        Used as a gate between groups so a stall set up by one group cannot
+        turn every later group into a false no-reply.
+        """
+        got = await self.ask(bytes([0x10, 0xFF, 0x20, 0xF0]))
+        ok = b"FICHERO" in got
+        log(f"    HEALTH 10 FF 20 F0 -> {'ALIVE' if ok else 'NO REPLY (stalled?)'}"
+            + (f"  {got.hex(' ')} {got.decode('latin1','replace').strip()!r}" if got else ""))
+        return ok
+
     async def ask_verdict(self, name, cmd, wait=None):
         got = await self.ask(cmd, wait)
         asc = ""
@@ -148,12 +161,22 @@ class Groups:
             log(f"    [{tag}]  {got.hex(' ') if got else '(none)'}  {dec}")
             return got
 
+        # NOTE: with --confirm, the operator performs the physical state change
+        # BEFORE launching, and each cue is fired with a countdown instead of a
+        # blocking input() — a non-interactive run can no longer wedge here.
+        async def cue(wait_s, what):
+            if args.confirm:
+                log(f"    >> {what} now ({wait_s}s)...")
+                await asyncio.sleep(wait_s)
+            else:
+                input(f"    >> {what}, then press Enter... ")
+
         await read("idle/clip-in")
-        input("    >> now OPEN the cover, then press Enter... ")
+        await cue(8, "OPEN the cover")
         await read("cover-open")
-        input("    >> now REMOVE the paper, press Enter... ")
+        await cue(8, "REMOVE the paper")
         await read("paper-out")
-        input("    >> restore paper + close cover, press Enter... ")
+        await cue(8, "restore paper + close cover")
         await read("restored")
 
     # --- D: framed vendor PSDK 30-lane sub-commands -----------------------
@@ -222,6 +245,9 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--address", default=None)
     ap.add_argument("--group", default="A", help="A..G or 'all'")
+    ap.add_argument("--confirm", action="store_true",
+                    help="group C: fire state-change cues on a timer instead of "
+                         "blocking on input() (do the cover/paper changes BEFORE launch)")
     ap.add_argument("--timeout", type=float, default=1.5,
                     help="seconds to wait per command")
     ap.add_argument("--widths", type=lambda s: [int(x) for x in s.split(",")],
@@ -273,6 +299,12 @@ async def main():
             continue
         await getattr(groups, g)(p, args)
         log("")
+        # Health-gate: if this group left the printer silent, stop — do not let
+        # a stall propagate into false no-reply verdicts for the remaining groups.
+        if not await p.health():
+            log("!!! printer stopped responding after group "
+                f"{g} — aborting sweep (power-cycle to recover)")
+            break
 
     await client.disconnect()
     log("disconnected")
