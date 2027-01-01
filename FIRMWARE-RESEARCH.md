@@ -515,6 +515,13 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   `com.aiyin.corecreate` (already decompiled): same `firmware/latest` + `upgradeN` on cprint /
   coreprint-stg / metaprint — all three combos already probed (`upgradeN` → 500 unavailable on
   the live tenant; stg is another auth realm).
+- **LuckJingle/Fichero *user* token (2027-01-01, `sessions/LUCKJINGLE-USER-TOKEN-2027-01-01.md`):**
+  every earlier probe of the LuckJingle firmware channel used a guest bearer. The Fichero-app auth
+  contract is now mapped — `POST api.fichero.luckjingle.com/api/apis/auth/email_register` takes
+  **`{email, code}`** (the field is `code`, not `emailCode`), a live app-requested code returns
+  `data.token`. With that **real user token** `GET /api/apis/public/firmware` is still
+  `200 {"msg":"success","code":200,…}` with **no `data`** (6181 selectors, no params, `type=1&printerCategorys=2&model=9`)
+  and `sdk/check2` still says `校验成功` ⇒ **the login lever is closed too**.
 - **Only untried lead left: runtime capture** — pair the printer to a phone running the official
   app and proxy the update check. That is an operator-phone task, not a tool task.
 
