@@ -137,3 +137,27 @@ Gaps: no MCP registered; no binwalk/unblob/ghidra on macOS without `brew install
 - The one API-side lead that this session had not enumerated (`access.backend`) is now closed too.
 - Remaining untried leads are: unprobed catalogue reads, device-binding, other AiYin apps, runtime capture.
   Everything else has been exercised and recorded.
+
+## 6. Source coverage — what this analysis included (and what it did not)
+
+**Included (read for this analysis):**
+- `fichero-protocol-re/sessions/*.md` (all 29 files), `FIRMWARE-RESEARCH.md`, `ISSUES.md`,
+  `OPEN-QUESTIONS.md`, `PROTOCOL-6181.md`, `PROTOCOL-BOOTLOADER.md`, `PLAN-NEXT.md`,
+  `firmware-6181-findings.md`, `audit/DEEPSEARCH-AUDIT-2026-12-31.md`, `recovered/**`.
+- Mac `/tmp` scratch: `login_ok.json`, `mp_token.txt`, `mpb_out/asm` (blutter AOT),
+  `fwprobe.py`, `fwprobe2.py`, `pl_audit.json`, `metaprint.xapk`.
+
+**Not included at write time:** the Mac Operit2 **chat database**
+(`~/Library/Application Support/Operit2/runtime/identities/identity-1798182335284-23a21762/data/database/operit2.sqlite`,
+258 MB — ~30 firmware-related chats incl. subagent chats such as “Recover /api/v1/firmware/latest request”,
+“Re-poll LuckJingle firmware endpoint”, “Extract Metaprint APK OTA endpoint”, “Assess updated Metaprint firmware
+research”). The session notes used here are the written outputs of those chats.
+
+**Cross-check performed 2027-01-01 on a read-only copy of that DB** (`/tmp/operit_ro.sqlite`):
+- no API probe result in the transcripts is missing from the session notes used here;
+- the leads marked *untried* in §3 (`query-capabilities`, `hardware/specifications`, `bind-device`,
+  `cloud-print`, `device-app`) appear in the transcripts **only inside AOT grep output / analysis text**,
+  never as a live probe response → the “untried” label stands;
+- chat-only host mentions (`img.fichero.luckjingle.com`, `api.gj.img.luckjingle.com`,
+  `test.fichero.luckjingle.com`) are the LuckJingle asset CDN and a plain-HTTP mirror of the same DB,
+  already recorded in `recovered/final/scraper/README.md` — nothing new.
