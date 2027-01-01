@@ -270,3 +270,34 @@ chip-relevant and multi-device); (2) the **2049 group** (B32/B32R/T8S/Z401) — 
 same-codebase 4-way diff seen here, useful only as a method demo (different MCU, not YC3122);
 (3) `MP3K`↔`MP3K_W` etc. are byte-identical twins. AiYin D11 Pro added to any of them yields
 only the shared header/stub — no analysis signal.
+
+---
+
+## Appendix D — last archival checks (2027-01-01, follow-up)
+
+1. **YC3122 quad is complete.** Scanned all 57 newest payloads for the quad's entry signature
+   (`SP=0x00070000` + `Reset=0x010100CD`, loose scan of the first 0x200 too): hits = **only**
+   B31, D110_M, D11_H, K2 (plus the two extra versions we downloaded). No hidden YC3122 model.
+2. **OTA strings in the quad: nothing.** `fireware|upgrade|ota|flash|crc|boot` scan gives
+   `test flash` in all four and D110_M's `CONFIRM_GKEY` strings; no update/CRC code strings —
+   the Niimbot OTA path (55-55 CRC32 packets) is evidently not in the app payload text.
+3. **Two community docs named by the A80 PROTOCOL.md family table** (not previously audited):
+   `tomLadder/thermoprint` REVERSE_ENGINEERING.md and `mgurzixo/lidlprint` README — grep for
+   `FF 10` / discard / overrun: **no hits**. Extra (untested on the 6181) candidates they list
+   from neighbouring families: `10 FF 20 F3` (BT MAC, thermoprint), `10 FF 30 10` (BT module
+   version), Marklife/L11 `10 FF F2` (reverse feed), `1F 60/70/80/30/20/40/50` set/get family,
+   `1F A0 BE 66 88` (bootloader) — the last ones are in the never-send class; lidlprint's
+   Lujiang A2Y confirms the other branch: `10 FF F1 03` start + `1F 10 00 30 …` raw-DEFLATE
+   raster + `1B 4A 50` + `10 FF F1 45`, ack `AA 0D 0A`.
+4. **`POST print.niimbot.com/api/firmware/machineCascadeDetail` is a live, unauthenticated
+   firmware feed** (the wiki's `niimbot-cloud.md` recipe; `Content-Type: application/json`,
+   `niimbot-user-agent: AppVersionName/999.0.0`). For `{"machineName":"B31","firmVersion":"2.23"}`
+   it answers 200 with characteristics (shutdownTimes gears 15/30/60/永不, paperTypeNames, …)
+   **and** `version: 2.27`, `url: https://oss-print.niimbot.com/public_resources/font/92f96afd440cd460b6b5b1178e3d0602.bin`,
+   `md5: 36E5E2AF`, `description`, `isUpdate: false` — the same URL as the `.txt` release note.
+   For K2 it answers characteristics only (no `url`). No AiYin/6181 record, as expected.
+5. **oss-print.niimbot.com bucket listing: 403 AccessDenied** (files are reachable only by exact
+   hash URL, as in the notes). `custom/` on fw.niim.blue stays HTTP 401 — not bypassed.
+
+**Still open (bench only, no more archival checks):** `1F 90 01 <mm>` page-width, `10 FF 30 10`,
+`10 FF 20 F3`, the 1664-dot head question, blank-row recovery after a truncated raster.
