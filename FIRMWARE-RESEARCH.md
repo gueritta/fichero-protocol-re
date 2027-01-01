@@ -493,8 +493,15 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   Both accepted inputs come from the physical printer: `device_secret` is built in
   `PrinterManager::onReceive` from BLE-received bytes (`StoreStaticField(0x1e0c)`), the
   `verify_code` is typed by the user after `push-verify-code` reaches a cloud-online printer
-  (impossible here — `ENABLE_NET 0`). ⇒ binding cannot be reached from the API alone, so
-  "bind then re-run `firmware/latest`" stays untested.
+  (impossible here — `ENABLE_NET 0`).
+  **Bench follow-up (2027-01-01, `sessions/BLE-GETKEY-DEVICE-SECRET-2027-01-01.md`):** the
+  `device_secret` read is `BasicESC::getKey()` → wire frame **`10 FF 20 00`** (the metaprint PSDK
+  stores each wire byte `<<1`; validated on EModel/Enable/StopJob/PaperType/State/ESC-a/ESC-J/GS-FF).
+  On the bench 6181 the frame gets **no FF01 reply** (only routine FF03 `01 03` credit frames),
+  before and after `10 FF FE 01`; health `10 FF 20 F0` still answers `FICHERO_6181`.
+  ⇒ **both bind inputs are unreachable**: `device_secret` (no answer) and `verify_code`
+  (needs a cloud-online printer) — binding cannot be reached at all, so "bind then re-run
+  `firmware/latest`" stays untested and untestable on this unit.
 - **Sibling apps add no firmware endpoint/host.**
   `com.lj.fichero` 1.1.23 (sha256 `8469847f…`): Dart side has **zero** firmware strings and only
   the known LuckJingle hosts; the AiYin SDK is Java there (`com.luckprinter.sdk_new.device.aiyin.*`
