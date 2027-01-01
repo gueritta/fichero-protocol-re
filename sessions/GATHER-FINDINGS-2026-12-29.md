@@ -181,7 +181,7 @@ changed (all evidence in `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`):
   `com.aiyin.metaprint` and `com.aiyin.corecreate`) contains `FICHERO_6181` (A4) and
   `FICHERO_5836` (SIGN). The earlier grep missed it.
 - **The exact request contract** (§12, commit `9e45538`, via blutter decompile of the Dart AOT):
-  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` *(host corrected 2027-01-01 — the live tenant is metaprint, see §12.10)*, JSON body
   `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address` (response `VersionBean`);
   headers `x-locale`, `x-locale-fallback: en_US`, `x-time` (epoch/60),
   `x-platform: APP`, `x-app-version`, `x-device-info`, `Authorization` (when cached),
@@ -206,7 +206,7 @@ not close with a firmware image — it closed by proving the last step needs a h
 
 - **T1 — the firmware request contract is RESOLVED; the only blocker is an `Authorization`
   token.** `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12 (re-verified §12.8):
-  `POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, JSON body
+  `POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` *(host corrected 2027-01-01)*, JSON body
   `modes`/`sn`/`name`/`model`/`firmware`/`nn`/`mac_address`, headers `x-locale`,
   `x-locale-fallback: en_US`, `x-time` (epoch s ÷ 60), `x-platform: APP`, `x-app-version`,
   `x-device-info`, `Authorization` (omitted when empty), `x-session-id`; **no sign/nonce/HMAC**;

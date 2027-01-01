@@ -124,7 +124,9 @@ account token was obtained and the authenticated call returns `200 {"err":0}` wi
 row to this account class (`sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md`
 §12.5–§12.11). The remaining routes are writes or account-bound — a privileged account, a
 factory/after-sales endpoint, or an official vendor distribution channel — so (b) is the
-practical path.
+practical path. API-side close-out (2027-01-01): the server's own `access.backend` registry
+(221 entries) lists only the same three firmware routes — no hidden/admin route — and the
+untried leads are listed in `sessions/FIRMWARE-API-FAILURE-ANALYSIS-2027-01-01.md` §3.
 Checked this pass: none of the three on-disk APKs
 (`com.aiyin.metaprint`, `com.aiyin.corecreate`, `com.ayprint.fyhd`) ship the
 `com.luckprinter.sdk_new` layer, and `recovered/` holds only 18 SDK `.java` files (no

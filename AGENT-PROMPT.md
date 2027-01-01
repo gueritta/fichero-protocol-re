@@ -47,6 +47,7 @@ Crafts&Co 4777 mini and the AiYin bootloader, but **no hardware for those here**
 | BLE transport/pacing/framing | `PROTOCOL-TRANSPORT.md` |
 | Bootloader/OTA | `PROTOCOL-BOOTLOADER.md` (wire spec) + `FIRMWARE-RESEARCH.md` (chip/firmware/vendor-SDK research index) |
 | What is still open | `OPEN-QUESTIONS.md` (P0/P1/P2 plan) + `ISSUES.md` (open bugs, Feed-80 status) |
+| Firmware obtainability / web-API close-out | `FIRMWARE-RESEARCH.md` §7 + `sessions/FIRMWARE-API-FAILURE-ANALYSIS-2027-01-01.md` (failure points, open leads, skills fit) — next-run prompt at workspace root `NEXT-RUN-FIRMWARE-API-PROMPT.md` |
 | Cross-checking a community repo | `COMMUNITY-*.md` + `VENDOR-PSDK-AIYIN-CROSSCHECK.md` (facts only, `file:line` anchors — licence rule) |
 | Web UI / browser driver | `ble-web/` (`protocol.js` = 1:1 command table, `index.html` app, `dist.html` built; `python3 build.py` rebuilds) |
 | Hardware verification helper | `tools/verify_ble.py` |

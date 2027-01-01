@@ -134,6 +134,11 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
   guest-login disabled, no register route), §12.10–§12.11 (authenticated probe + negatives).
   **Is a 6181 image obtainable? NO** — not obtainable: auth passed, no firmware record
   exposed; the remaining routes are writes or account-bound. `FIRMWARE-RESEARCH.md` §7.1.
+  **API close-out 2027-01-01** — the login response's own `access.backend` route registry
+  (221 entries) lists only `/api/v1/firmware`, `/firmware/latest`, `/firmware/upgrade` (no
+  hidden/admin route); the still-untried leads are enumerated in
+  `sessions/FIRMWARE-API-FAILURE-ANALYSIS-2027-01-01.md` §3 (catalogue reads, device-binding,
+  other AiYin apps, runtime capture).
 
 - **`FF 10 a b c d` payload bytes — still undecoded; the D11 Pro image does not contain the
   frame.** T3 disassembled `NN0000007_D11Pro_V2.3.4` and found the D11 Pro emits only a
