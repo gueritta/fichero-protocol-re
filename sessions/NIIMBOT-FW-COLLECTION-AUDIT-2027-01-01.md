@@ -232,3 +232,41 @@ wiki `hardware/models.md` table (which is generated from the same cloud list); c
 - 道臻 (9): B11 (has testing fw), B50, B50W, JC-M90, S1, S3, T6, T7, T8.
 - 芝柯 (1): B3. 新北洋 (1): T2S.
 
+
+---
+
+## Appendix C — cross-device similarity pass (2027-01-01, follow-up)
+
+Method: newest image per model (57), `0x18` container header stripped (payload from 0x1C),
+16-byte rolling grams sampled every 4 bytes (blake2b-8) → set overlap; sha256 for identical
+files; longest-common-prefix for the start-of-image compare.
+
+**Identical builds across models** (newest): `MP3K` = `MP3K_W`; `B21-C2B` = `B21S-C2B`;
+`S6_P` = `A8_P`; `P1S` = `P18` (sha256-equal pairs).
+
+| group | members (newest) | pairwise 16-gram overlap |
+|---|---|---|
+| fw model id **2049** | B32 7.07, B32R 10.07, T8S 10.08, Z401 10.09 | 49–77 % (B32 the older outlier; the other three 67–77 %) |
+| fw model id **4864** | K3_W 5.07, MP3K 4.10, MP3K_W 4.10, K3 5.97 | K3_W/MP3K/MP3K_W 65–100 %; **K3 5.97 = 1.7–8.4 %** |
+| fw model id **272** | B3S_P 3.97, A8_P 3.10, S6_P 3.10 | A8_P = S6_P identical; B3S_P vs them **0.2–0.7 %** |
+| **YC3122** (chip family) | B31 2.27, D110_M 4.31, D11_H 4.28, K2 1.16 | **19–36 %** (one code family) |
+| YC3121 (chip family) | B1 6.28, D11 23.12, D110 13.16, D101 10.04, B16 7.05, H1 3.14, Betty 10.03 | 36–57 % |
+| cross YC3121 ↔ YC3122 | | 7–14 % |
+| **AiYin D11 Pro vs all of the above** | ours, `NN0000007_D11Pro_V2.3.4` | **4.3–5.1 %** (noise floor) |
+
+- The `x.97` builds (`B3S_P_3.97`, `C1_3.97`, `K3_5.97`) are 56 300 B containers with
+  `len@0x04 = 0` and `crc@0x08 = 0` — a different artifact class (three different sha256,
+  same shape), not full app images. That is why `K3 5.97` looks unrelated to its platform.
+- **AiYin D11 Pro shares 188 identical leading bytes with the YC3121 Niimbot images**
+  (B1, D11, D110, D101, B16, H1, Betty): the same 28-byte pre-code header (`49 48 00 47 …`,
+  code starts at 0x1C) and the same Thumb startup stub (movs r0,#n; b …). The YC3122
+  containers instead start with a vector table (`SP 0x00070000`, reset `0x010100xx`).
+  So D11 Pro is packaged like the YC3121 generation — and its base (`0x01020000`) is not
+  Niimbot's (`0x01010000`) — but **no application code relation** beyond the stub.
+
+**Conclusion.** Cross-device candidates, in order: (1) the **YC3122 quad** — same chip family
+as the 6181, four downloadable images, 19–36 % shared code (the only set that is both
+chip-relevant and multi-device); (2) the **2049 group** (B32/B32R/T8S/Z401) — the cleanest
+same-codebase 4-way diff seen here, useful only as a method demo (different MCU, not YC3122);
+(3) `MP3K`↔`MP3K_W` etc. are byte-identical twins. AiYin D11 Pro added to any of them yields
+only the shared header/stub — no analysis signal.
