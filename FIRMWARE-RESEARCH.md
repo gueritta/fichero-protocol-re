@@ -522,8 +522,13 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   `data.token`. With that **real user token** `GET /api/apis/public/firmware` is still
   `200 {"msg":"success","code":200,…}` with **no `data`** (6181 selectors, no params, `type=1&printerCategorys=2&model=9`)
   and `sdk/check2` still says `校验成功` ⇒ **the login lever is closed too**.
-- **Only untried lead left: runtime capture** — pair the printer to a phone running the official
-  app and proxy the update check. That is an operator-phone task, not a tool task.
+- **Runtime check on the phone (2027-01-01, `sessions/RUNTIME-CHECK-ANDROID-APPS-2027-01-01.md`):**
+  the operator launched `com.lj.fichero` ("Fichero Printer") on the Android phone with the bench
+  `FICHERO_6181_BLE` BLE-bonded, connected it, tapped the app's own update check → **“we're on the
+  latest firmware”**. No HTTP capture (Dart ignores the Android global proxy; phone not rooted, no
+  MITM CA path) — but the client-side verdict matches the API negatives (`public/firmware` empty
+  guest+user, `check2` `校验成功`). Also noted: `com.aiyin.metaprint` is **branded FICHERO** on the
+  login screen (same brand, different vendor backend).
 
 ## 8. Safety rules for anything firmware-related
 
