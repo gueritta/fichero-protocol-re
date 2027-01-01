@@ -28,6 +28,12 @@ answered on **`FF01`** notify; flow control lives on **`FF03`** notify.
 > characteristics must be matched on the **embedded** short form (`ff01`/`ff03` contain),
 > never `endsWith("ff01")`. This was the bug that made the native WebView path never receive
 > credit/acks. (`BleBridge.kt`, `webBleTransport.ts` commit `dc2fbee`.)
+>
+> **Vendor PSDK confirms the same profile (2027-01-01):** `ibridge.framework` (iOS) enumerates
+> FF00/FF01/FF02/FF03 and the Android `com.printer.psdk…ConnectionImplBle` hard-codes service
+> `0000FF00…` with chars `0000FF02` (write) / `0000FF01` (notify). Its wakeup payload is
+> `00` × **1024** (our 12-zero prefix is enough). See
+> `sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md`.
 
 ---
 

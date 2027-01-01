@@ -564,6 +564,32 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   firmware/file host, no second API tenant with firmware data. **Remainder: ISSUES §2 (FF 10),
   a privileged/vendor account, or hardware flash read — nothing else is reachable.**
 
+### 7.4 Vendor PSDK binaries (help.beeprt.net attachment 154007238554, 2027-01-01) — no firmware
+
+`sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md`. The operator supplied the BEEPRT
+helpdesk attachment `BEEPRT_AIYIN label printer SDK240223.zip` (2 603 987 B, sha256
+`cfaeafe5…ae42`, Freshdesk 302 → `beeprt-help.attachments8.freshdesk.com/…/154007238554`).
+It is the vendor **PSDK** drop (dated 2024-02-23): iOS ObjC frameworks **with binaries**
+(`esc`, `tspl`, `cpcl`, `father`, `adapter`, `ibridge`, `appleble`, `fsc`) + the Android
+`0.1.16-GA` jar + two demo apps — i.e. the same `prtmax/psdk-examples` family already logged
+in §7.2 #9, but compiled.
+
+- **No firmware image** (zero `.bin/.dfu/.hex/.img/.fw/.rom/.dat`; biggest non-binary files are
+  demo JPEGs), **no OTA/update/flash command** in the 33-class ESC surface, and **no `FC FF`
+  or `1B 10` frame** anywhere in the framework binaries (`esc/father/ibridge/appleble/cpcl/tspl`
+  disassembly). The only OTA present is **Feasycom's BLE-module DFU** (`fsc.framework`:
+  `checkDfuFile:`, `startOTA:withRestoreDefaultSettings:`, `otaProgressUpdate:`) — a `.dfu` the
+  vendor does not ship, on Feasycom's own protocol, for the BLE module, not the printer app FW.
+  ⇒ **obtainability verdict unchanged (no 6181 image).**
+- **Positive side-effect:** the `esc.framework` header methods materialise their command bytes
+  as immediates, so the whole PSDK `10 FF` table is now read out of the binary and matches
+  `../VENDOR-PSDK-AIYIN-CROSSCHECK.md` byte-for-byte (`10 FF 20 F0/F1/F2`, `10 FF 30 10/11/12`,
+  `10 FF 10 00/03`, `10 FF 40/50 F0/50 F1/60/70/81/12/13/03`, `10 FF FE 01/45`, `10 FF 35 12/21/22/23`,
+  `1D 76 30`, `1B 4A`, `1B 61`, `1D 0C`, `1F B2 11`); wakeup is **1024 zero bytes**; the BLE
+  GATT profile (`FF00` service, `FF02` write, `FF01` notify, `FF03` credit) is confirmed by
+  both the iOS bridge and the Android jar.
+- `FF 10 a b c d` (ISSUES §2) is untouched: the PSDK has no unsolicited-frame decoder.
+
 ## 8. Safety rules for anything firmware-related
 
 1. **Never fuzz the bootloader.** Types 3/4/6/7 in update mode can erase flash. Read-only
@@ -599,4 +625,5 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
 | Firmware-source search, 2nd pass (2026-12-31) | `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-31.md` — vendor CDN `fs.iprtapp.com` + `download.aiyin.com` (bucket 403), `prtmax/psdk-examples` (7 other-model images, none 6181), BEEPRT Printer Tool (updater, ships no `.bin`), shipping-driver bundles, Wayback, grep.app, helpdesk, APK scan: all negative; only a driver device record `USBPRINT\FICHERO_61811977` + an AiYin `.bin` container sample (`"zlib_compressed\n"` header, JD-250WF) |
 | AiYin MetaPrint 2.6.6 XAPK + blutter Dart-AOT asm (§9/§12/§12.8/§12.9) | the firmware request contract: `POST /api/v1/firmware/latest`, seven-key JSON body, `VersionBean` + `link`, the header set, no sign/nonce; auth gate on staging `KICK_OUT`, prod 404; guest login disabled; no register route |
 | `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md` (T3) | D11 Pro negative re-confirmed + tightened: only a 2-byte `FF <state>` reporter, state byte ≠ `0x10`, no 6-byte `FF`-led frame builder, SDK never reads `b[2..5]` |
+| BEEPRT/AIYIN PSDK binaries (`sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md`, §7.4) | vendor PSDK 240223 drop from help.beeprt.net: **no firmware, no printer-OTA, no `1B 10`/`FC FF`**; only Feasycom BLE-module DFU; gives the ESC `10 FF` command bytes from `esc.framework` disassembly (byte-exact with the published PSDK index) + GATT FF00/FF01/FF02 |
 | Dated logs | `sessions/USB-2026-12-29.md`, `sessions/YC3122-BSP-2026-12-29.md`, `sessions/YICHIP-SDK-2026-12-29.md`, `sessions/FINDINGS-2026-12-29.md`, `sessions/USEDL-2026-12-29.md` |

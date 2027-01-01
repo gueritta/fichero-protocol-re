@@ -30,6 +30,7 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [sessions/GATHER-FINDINGS-2026-12-29.md](sessions/GATHER-FINDINGS-2026-12-29.md) | Cross-node / cross-workspace firmware inventory (Mac + Android): what exists where, what is phone-only, what `/tmp` artifacts are gone, and the outstanding bootloader-audit fix list |
 | [sessions/NIIMBOT-FW-COLLECTION-AUDIT-2027-01-01.md](sessions/NIIMBOT-FW-COLLECTION-AUDIT-2027-01-01.md) | Full audit of the NIIMBOT `fw.niim.blue` collection (57 model dirs / 761 images) against the 81-model cloud list — brand/model/chip coverage, container-vs-raw and model-id mismatches; YC3122-family = B31, D110_M, D11_H + **K2** (new); Appendix C cross-device similarity |
 | [sessions/YC3122-QUAD-DIFF-2027-01-01.md](sessions/YC3122-QUAD-DIFF-2027-01-01.md) | Cross-device diff of the four downloadable YC3122 images (B31, D110_M, D11_H, K2): boot blueprint (base 0x01010000, SP 0x00070000), 19.6 % 4-way shared core = Yichip SDK (`Libraries\sdk\*.c` assert paths), per-model deltas; tool `tools/yc3122_quad_diff.py` |
+| [sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md](sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md) | Audit of the help.beeprt.net attachment (BEEPRT/AIYIN PSDK 240223, iOS frameworks + Android jar): **no firmware / no printer-OTA / no `1B 10` or `FC FF`** (only Feasycom BLE-module DFU); the ESC `10 FF` command bytes extracted from `esc.framework` disassembly, byte-exact with the PSDK index, plus GATT FF00/FF01/FF02 confirmation |
 
 ## ⚠ Read this before writing a driver
 

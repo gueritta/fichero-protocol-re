@@ -13,6 +13,20 @@ supports it; the 6181 runs firmware `V3.0.0_YC` and our smali dump is an older S
 generation, so expect branch differences (e.g. our speed path `10 FF C0/20 A0` vs the
 vendor's `1F 60 02 02`).
 
+> **Binary confirmation (2027-01-01).** The vendor PSDK itself was later obtained as a
+> compiled drop (`BEEPRT_AIYIN label printer SDK240223.zip`, help.beeprt.net Freshdesk
+> attachment 154007238554 — iOS ObjC frameworks + Android jar). `esc.framework` builds the
+> ESC headers as immediates, so the whole `10 FF` table above could be **read out of the
+> binary**: every byte-exact row in this document is reproduced verbatim, and the GATT
+> profile is confirmed (`ibridge` FF00/FF01/FF02/FF03; jar `ConnectionImplBle` service
+> `0000FF00…`, chars `0000FF02`/`0000FF01`). Nuances the binaries add: the SDK's wakeup
+> payload is **1024 zero bytes** (we use 12, enough), `EThickness` exposes only 0–2,
+> `EPaperType` is its own 0/1/2 enum (≠ LuckJingle's 1–6), `OpenScreenArg` `10 FF 60` is
+> *screen on/off* (a display — **not** cover-open), and `EVersion` `10 FF 30 10` is
+> documented as the **Bluetooth (module) firmware version**. **No firmware image and no
+> printer-OTA command exist in the PSDK** — the only OTA is Feasycom's BLE-module DFU
+> (`fsc.framework`). Full record: `sessions/BEEPRT-AIYIN-SDK-240223-AUDIT-2027-01-01.md`.
+
 ## Byte-exact matches with our smali-verified table
 
 | PSDK command | Bytes | Ours |
