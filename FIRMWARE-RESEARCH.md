@@ -525,10 +525,24 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
 - **Runtime check on the phone (2027-01-01, `sessions/RUNTIME-CHECK-ANDROID-APPS-2027-01-01.md`):**
   the operator launched `com.lj.fichero` ("Fichero Printer") on the Android phone with the bench
   `FICHERO_6181_BLE` BLE-bonded, connected it, tapped the app's own update check → **“we're on the
-  latest firmware”**. No HTTP capture (Dart ignores the Android global proxy; phone not rooted, no
-  MITM CA path) — but the client-side verdict matches the API negatives (`public/firmware` empty
-  guest+user, `check2` `校验成功`). (An earlier draft wrongly called `com.aiyin.metaprint`
-  FICHERO-branded — corrected: that screenshot was `com.lj.fichero`, the app the check ran in.)
+  latest firmware”**. No HTTP capture at that point (Dart ignores the Android global proxy; phone
+  not rooted, no MITM CA path) — but the client-side verdict matches the API negatives
+  (`public/firmware` empty guest+user, `check2` `校验成功`). (An earlier draft wrongly called
+  `com.aiyin.metaprint` FICHERO-branded — corrected: that screenshot was `com.lj.fichero`, the
+  app the check ran in.)
+- **Wire-level capture of that check (2027-01-01, `sessions/RUNTIME-CAPTURE-CELLULAR-PCAPDROID-2027-01-01.md`,
+  raw `sessions/RUNTIME-CAPTURE-CELLULAR-2027-01-01.pcap`, re-parse `tools/pcap_summary.py`):**
+  PCAPdroid v2.0.5 VPN capture **on mobile data** (no root, no CA, no proxy — the Wi-Fi/system-proxy
+  route was dead: `wifi_on=0`, `global http_proxy` write refused for lack of
+  `WRITE_SECURE_SETTINGS`). In the 43 s window DNS+SNI show **exactly the two known hosts**:
+  `api.fichero.luckjingle.com` (`8.209.91.220`) — a 5-connection burst at app/device-page load,
+  4 of them an identical tiny request (606/677 B replies, then RST) plus 1 session connection
+  that later polls 154→340 B; and **one** `api.gj.luckjingle.com` (`43.114.181.181`) connection
+  carrying a single **297 B request** → 668/44/218 B reply, no follow-up fetch at all.
+  `api.gj…` serves only `sdk/check2` for this app ⇒ **the update check is one POST to `check2`
+  and nothing else**: no OTA host, no CDN/OSS, no MQTT, no QUIC/UDP-443, 0 plain HTTP, no
+  download (largest server→client blob 2 898 B). Bodies stay invisible without TLS plaintext
+  (needs root or an instrumented build) — but those endpoints/fields are already in the Dart AOT.
 
 ## 8. Safety rules for anything firmware-related
 
