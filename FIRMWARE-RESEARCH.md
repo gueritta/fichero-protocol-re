@@ -465,6 +465,52 @@ Second close-out pass once the Mac node came back (it had been unreachable). Ful
   Untried leads (analysis §3): 5 unprobed catalogue reads, device-binding/cloud-print,
   other AiYin apps, runtime capture. Next-run prompt: `../NEXT-RUN-FIRMWARE-API-PROMPT.md`.
 
+### 7.3 Next-run pass — catalogue reads, cloud-print binding, sibling apps (2027-01-01) — all negative
+
+Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full record:
+`sessions/CATALOGUE-CLOUDPRINT-BIND-PROBES-2027-01-01.md`. **Still no 6181 image.**
+
+- **The 5 server-advertised catalogue reads are LIVE (they had never been called):**
+  `/api/v1/device-prefix/list` (114 prefixes), `/api/v1/classification/structures`,
+  `/api/v1/device/list` (4 391 property rows / 343 models), `/api/v1/hardware/specifications`
+  (328 media specs), `/api/v1/model-classification/query-capabilities` (7 groups).
+  **None carries a firmware version, `link`/`download_url` or OTA state.** New model metadata:
+  `FICHERO_6181` = `device_id`/`id 1346648368436350976`, A4 group, `bluetooth_prefix FICHERO_6181`,
+  `customized_model 1`, **no `capabilities` key** (28/39 A4 models have one); its device
+  structure = 14 rows (`COMMAND ESC`, `DPI 203`, `WIDTH_PRINT_HEAD_MAX 208`, `PRINT_AFTER_DOT 24`,
+  `PAPER_TYPE CONTINUE|HOLE`, `BT_TYPE IVT`, `ENABLE_COMPRESS 1`, `ENABLE_POSITION 1`,
+  **`ENABLE_NET 0`**, `ENABLE_ENABLE 1`, `REVERSE 0`, `CUSTOMIZED_MODEL 1`, `CLASSIFICATION A4`).
+  The only firmware-adjacent rows in the whole device feed are per-model thresholds
+  `FIRMWARE_MIN` (1 row, MBP-16W `1.0.0`), `FIRMWARE_MIN_15DENSITY` (38) and
+  `IS_CHECK_VERSION` (19) — none on `FICHERO_6181`.
+- **Cloud-print binding — mapped, and there is no free bind flow.** `cloud-print/devices` →
+  `{"err":0}` (account has none); `cloud-print/check-device` → `{"bind":false,"current_user_bind":false}`
+  **for our SN and for a nonsense SN alike** (selector-insensitive → no information);
+  `cloud-print/device-token` → `400 设备未绑定`; `device-app/device/state` and
+  `public/device/push-verify-code` → `500 无法访问`. `cloud-print/bind-device` **requires
+  `device_secret` or `verify_code`** (`400 设备密钥或验证码至少提供一个`); a code attempt is
+  rejected generically (`400 设备不存在或无权限`) for the USB SN, the label SN and a nonsense SN.
+  Both accepted inputs come from the physical printer: `device_secret` is built in
+  `PrinterManager::onReceive` from BLE-received bytes (`StoreStaticField(0x1e0c)`), the
+  `verify_code` is typed by the user after `push-verify-code` reaches a cloud-online printer
+  (impossible here — `ENABLE_NET 0`). ⇒ binding cannot be reached from the API alone, so
+  "bind then re-run `firmware/latest`" stays untested.
+- **Sibling apps add no firmware endpoint/host.**
+  `com.lj.fichero` 1.1.23 (sha256 `8469847f…`): Dart side has **zero** firmware strings and only
+  the known LuckJingle hosts; the AiYin SDK is Java there (`com.luckprinter.sdk_new.device.aiyin.*`
+  incl. `Fichero6181`, `AiyinFirmwareUpdater`) and reaches only `api.fichero.luckjingle.com`
+  (`public/firmware`, closed) and `api.gj.luckjingle.com` (`sdk/check2`, closed).
+  `com.dingdang.newprint` (Luck Jingle 2.7.25, sha256 `ccac2bc3…`): same two hosts, same
+  `public/firmware` (`&version=2&firmwareVersion=&sn=&phoneModel=&printerType=&sdkVersion=…`),
+  same `sdk/check2`; its `LJFirmware*/YXFirmware*/HYFirmware*/AiyinFirmwareUpdater` are all local
+  BLE flashers; the extra hosts are support/AI ones (`api.website.luckjingle.com`,
+  `aikefu.luckjingle.com`, `tattoo.luckjingle.com`).
+  `com.aiyin.corecreate` (already decompiled): same `firmware/latest` + `upgradeN` on cprint /
+  coreprint-stg / metaprint — all three combos already probed (`upgradeN` → 500 unavailable on
+  the live tenant; stg is another auth realm).
+- **Only untried lead left: runtime capture** — pair the printer to a phone running the official
+  app and proxy the update check. That is an operator-phone task, not a tool task.
+
 ## 8. Safety rules for anything firmware-related
 
 1. **Never fuzz the bootloader.** Types 3/4/6/7 in update mode can erase flash. Read-only
