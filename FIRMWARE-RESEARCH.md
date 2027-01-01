@@ -87,6 +87,15 @@ this repo under `corpus/` (NIIMBOT B31 + D11 Pro `.bin` + hexpat; see `corpus/RE
 Git: `768289d` added the repo `corpus/` mirror; `a2d0b56` is the docs baseline before this
 update (`main`).
 
+**Also in the workspace (2027-01-01):** `downloads/` holds the synced copies of the firmware
+bytes — `downloads/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` (the 61 405 B vendor
+attachment, sha256 `2bf15ad0…bde38e5`), `downloads/d11x/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
+(the extracted 107 032 B image, sha256 `ddbeaec7…9cbb1`) and the PSDK archive
+`downloads/beeprt-portal/files/BEEPRT_AIYIN label printer SDK240223.zip` (sha256
+`cfaeafe5…4ae42`). `downloads/d11pro.zip.404-HTML-NOT-A-ZIP` is a 404 HTML body, **not** a zip
+(renamed so nobody mistakes it for an artifact). These are copies;
+the node-local `firmware-corpus/` remains the working tree.
+
 ## 4. The chip's own flash / boot mechanisms (vendor BSP)
 
 From the RT-Thread mainline BSP `bsp/yichip/yc3122-pos` (`firmware-corpus/rt-bsp`, sparse clone).
@@ -623,7 +632,8 @@ in §7.2 #9, but compiled.
 | `libyc_qspi.a` disassembly (same RT-Thread BSP) | `enc_write_download_flag` correct literal `0x01000120`, 32-byte block, OTP-keyed encrypted (QAES/SM4), `enc_read_flash_fast` → undocumented ROM `0x02ec`; no download-flag API in YC3121 BSP |
 | `0xMH/fichero-printer` `docs/PROTOCOL.md` | public write-up of the 6181's `1B 10` frame set (`FICHERO_6181` = AiYin A4, LuckPrinter SDK); independent of our APK dig |
 | `com.lj.fichero` SDK audit (this session) | app surface: no `7F 55 AA 55 AA`, no `BA C0/C2`, no 0x01000120 write, no VID/PID table; `1B 10` checksum = plain byte-sum; image = raw `.bin` |
-| `Aiyin YC3122p Firmware and Tools.pdf` (French, 9 pp, 59 citations) | secondary digest of the AiYin/YC3122-P ecosystem — no bootloader/usedl protocol; new: app base `0x01010000`, public D11 Pro `.zip`, Secure Boot RSA + anti-rollback posture, tool/PSDK names (`10 FF 20 F1`, `READC VERSION`, BEEPRT Printer Tool, IPRT PSDK) |
+| `Aiyin YC3122p Firmware and Tools.pdf` (French, **11 pp**, 59 citations — real PDF at `downloads/pdf/Aiyin YC3122p Firmware and Tools.pdf`, sha256 `2fc9e2db…`) | secondary digest of the AiYin/YC3122-P ecosystem — no bootloader/usedl protocol; new: app base `0x01010000`, public D11 Pro `.zip`, Secure Boot RSA + anti-rollback posture, tool/PSDK names (`10 FF 20 F1`, `READC VERSION`, BEEPRT Printer Tool, IPRT PSDK) |
+| `downloads/pdf/` — the three other real PDFs (same folder, `INDEX.md` there) | `FICHERO 6181 Firmware Image Sourcing.pdf` (18 pp), `FICHERO 6181 Public Firmware Sourcing.pdf` (27 pp), `YICHIP YC3122 Printer Firmware Guide.pdf` (17 pp) — the sourcing-pass reports; **the `pdf` skill must read these files, not the `*PASTE*.md` transcripts** |
 | Firmware-source search (2026-12-29) | `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-29.md` — all public channels negative; D11 Pro official .bin downloaded (107 032 B, ARM, 0x01020000) |
 | Firmware-source search, 2nd pass (2026-12-31) | `sessions/FIRMWARE-SOURCE-SEARCH-2026-12-31.md` — vendor CDN `fs.iprtapp.com` + `download.aiyin.com` (bucket 403), `prtmax/psdk-examples` (7 other-model images, none 6181), BEEPRT Printer Tool (updater, ships no `.bin`), shipping-driver bundles, Wayback, grep.app, helpdesk, APK scan: all negative; only a driver device record `USBPRINT\FICHERO_61811977` + an AiYin `.bin` container sample (`"zlib_compressed\n"` header, JD-250WF) |
 | AiYin MetaPrint 2.6.6 XAPK + blutter Dart-AOT asm (§9/§12/§12.8/§12.9) | the firmware request contract: `POST /api/v1/firmware/latest`, seven-key JSON body, `VersionBean` + `link`, the header set, no sign/nonce; auth gate on staging `KICK_OUT`, prod 404; guest login disabled; no register route |

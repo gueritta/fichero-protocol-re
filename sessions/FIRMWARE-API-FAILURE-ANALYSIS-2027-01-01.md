@@ -118,7 +118,7 @@ region.** A `link` cannot be obtained from any of the endpoints this client can 
 
 | Skill | Fit | How to use it here | Caveat |
 |---|---|---|---|
-| **reverse-engineer-anything** (REA v41) | **High** | APK/Dart-AOT/firmware artifacts, evidence ledger. | REA MCP is **not registered** (`mcp list` → 0) → `npx -y rea-agents@latest` or the leanrea CLI cheat-sheet (`/tmp/REA_SKILL.md`). REA firmware tools need Linux binwalk/unblob → not on macOS; the blutter + Capstone path used before works. |
+| **reverse-engineer-anything** (REA v41) | **High** | APK/Dart-AOT/firmware artifacts, evidence ledger. | ~~REA MCP is **not registered** (`mcp list` → 0)~~ **SUPERSEDED 2027-01-01: `Rea` is enabled and callable on this node** (207 tools, `mcp list` → 1, runtime running) — see `../NEXT-AUDIT-ROUTING.md`. Route the next smali/firmware audit through `Rea:inspect_android_package` / `Rea:analyze_function` / `Rea:search_bytes` etc. The old `npx -y rea-agents@latest` CLI fallback and `/tmp/REA_SKILL.md` (gone, `/tmp` volatile) are no longer needed. |
 | **webapp-testing** (Playwright) | **Medium-High** | Browser fetches for Cloudflare-challenged hosts (that is how the XAPK landed); runtime request capture. | The `browser` package's Playwright previously ran on a remote Linux → verify where downloaded files actually land. |
 | **subagents** | **High** | 8 concurrent, self-contained tasks: one host/app/query per agent. | No model parameter; tasks get no chat history → paste facts. |
 | **multi-node-collaboration** | **High** | macos node (BLE + /tmp state) ↔ android node. | — |

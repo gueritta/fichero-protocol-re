@@ -78,5 +78,9 @@ Those are the two things a reimplementer needs; the wiki page has them right.
 
 ## 5. Artifacts
 
-- `/tmp/niim/B31_2.26.bin` (125 364 B, sha256 `b4211c67fa02…`), `.txt` + `SHA256SUMS` checked.
-- `/tmp/niim/niimbot_fw.hexpat` (918 B), `tools_idx.html`, `b31_idx.html`, `d11h_idx.html`.
+- NIIMBOT `B31_2.26.bin` (125 364 B, sha256 `b4211c67fa02…`), `.txt` + `SHA256SUMS` checked —
+  now persisted at `fichero-protocol-re/corpus/niim/B31_2.26.bin` (the old `/tmp/niim/` path
+  is gone; `/tmp` is volatile).
+- `niimbot_fw.hexpat` (918 B) — now at `fichero-protocol-re/corpus/niim/niimbot_fw.hexpat`;
+  the `tools_idx.html`, `b31_idx.html`, `d11h_idx.html` listing pages were not persisted
+  (re-fetchable from `fw.niim.blue`).

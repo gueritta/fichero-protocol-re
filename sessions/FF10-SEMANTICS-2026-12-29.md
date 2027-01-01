@@ -4,7 +4,7 @@ Node: macos `core-1798182353567-92afc272e040454a9198d66a2980b059`. Read-only, no
 Image: `corpus/d11pro/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin`
 (sha256 `ddbeaec7…9cbb1`, 107032 B, ARM Thumb LE, load base `0x01020000`, file offset = addr − base).
 Tooling: Capstone 5.0.7 via `/Users/camille/fichero-venv/bin/python` (REA CLI unusable, Node 26.4.0).
-Scratch: `/tmp/ff10/{dz.py,refs.py,callers.py,walk.py}` (disassembler, literal-pool ref finder, BL caller scanner).
+Scratch: `/tmp/ff10/{dz.py,refs.py,callers.py,walk.py}` (disassembler, literal-pool ref finder, BL caller scanner) — `/tmp` is volatile, these are gone and were never committed; the verdict below is the record.
 
 ## Verdict
 

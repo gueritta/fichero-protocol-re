@@ -11,7 +11,10 @@ Gitee user also has a **`yc3121`** repo (README only, stub).
 - `Yichip-Microelectronics/YC3121` — README only (sibling chip, stub)
 - `yichip/yc1021-bt-sdk` — another chip line (not pulled)
 
-Cloned to `/tmp/yichip16xx` (temp — not synced into the workspace; copy if needed).
+Cloned to `/tmp/yichip16xx` during this pass — `/tmp` is volatile and that path no longer
+exists. The clone was re-fetched into the node-local `firmware-corpus/yichip16xx/` (HEAD
+`68ce48a6171de86ec6b3e4b8f60b35a1f40d6e06`); the tree quoted below is that repo
+(`Yichip-Microelectronics/16xx`), re-clone it if the node-local copy is unavailable.
 
 ## What the 16xx SDK contains
 
@@ -59,7 +62,7 @@ is very useful:
 
 ## Tools — the Yichip `e` flash programmer + Windows HID OTA tool
 
-`/tmp/yichip16xx/SDK/util/tool/` ships the vendor's own programming tools:
+`firmware-corpus/yichip16xx/SDK/util/tool/` (was `/tmp/yichip16xx`, gone) ships the vendor's own programming tools:
 
 | file | what |
 |---|---|
@@ -184,7 +187,7 @@ connector), not the OTA path.
 Everything below was extracted across the deep-dive rounds; the narrative sections above are
 the chronological log. This index is the compact reference.
 
-### `Yichip-Microelectronics/16xx` tree (`/tmp/yichip16xx`)
+### `Yichip-Microelectronics/16xx` tree (`firmware-corpus/yichip16xx`, was `/tmp/yichip16xx`)
 
 - `SDK/ModuleDemo/OTA/ota_boot/user/main.c` — boot main: reads `flash_ota_flag` from the flag
   address; GPIO-held keys select BLE vs USB OTA; `OTA_Process` loop; `GoToApp()` jumps to app.

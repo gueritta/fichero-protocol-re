@@ -9,7 +9,9 @@ load base `0x01020000`, file offset = addr − base. sha256 re-verified this pas
 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`.
 
 Tooling: Capstone 5.0.7 via `/Users/camille/fichero-venv/bin/python`; scratch scripts in
-`/tmp/ff10/{dz.py,refs.py,callers.py,walk.py}` (re-used from the prior attempt, re-run).
+`/tmp/ff10/{dz.py,refs.py,callers.py,walk.py}` (re-used from the prior attempt, re-run) —
+`/tmp` is volatile, those scripts are gone (they were never committed; the shared scratch
+scripts were re-derivable from the method notes in §3).
 
 ---
 

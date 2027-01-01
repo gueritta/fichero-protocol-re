@@ -11,6 +11,8 @@
   and in `/sdcard` on the phone.
 - **The only real gap is that the bootloader audit's 12 corrections were never folded into
   `PROTOCOL-BOOTLOADER.md`** — the living spec still carries them (§3 below).
+  **⟵ RESOLVED 2027-01-01**: all 12 are now folded into `PROTOCOL-BOOTLOADER.md`, each marked
+  `[corrected — audit §…]` in place, with the Audit status table at the end of the spec.
 - Nothing in the firmware area is hardware-verified beyond the two live bootloader facts
   (`10 FF E0 AA AA` entry → `09e2:106d`, type-2 `PR:BOOT_MODE`).
 
@@ -91,10 +93,15 @@ that would hang an implementer and remain open".
 - Phone: `reverse-engineer-anything` (REA v41) copied into
   `extensions/device/skills/`, visible; the Rea MCP server is installed with cached tools
   but not exposed as a callable package in this session.
+  **⟵ UPDATED 2027-01-01: `Rea` is now enabled and callable** (`use_package Rea`, 207 tools,
+  `mcp list` → 1, runtime running). The next smali/firmware audit is routed through it — see
+  `../NEXT-AUDIT-ROUTING.md`.
 
 ## 5. Next actions (not done)
 
 1. Apply the 12 bootloader-audit corrections to `PROTOCOL-BOOTLOADER.md`.
+   **⟵ DONE 2027-01-01**: all 12 are folded into the spec, each marked
+   `[corrected — audit §…]` in place + the Audit status table at the end of the file.
 2. ~~Persist the volatile `/tmp` artifacts…~~ **DONE (2026-12-29, later):** the corpus is
    persisted node-locally as `firmware-corpus/` (`rt-bsp/`, `yichip16xx/` re-fetched;
    `d11pro/`, `niim/`, `a42/` moved out of `/tmp`; D11 Pro sha256 verified), and

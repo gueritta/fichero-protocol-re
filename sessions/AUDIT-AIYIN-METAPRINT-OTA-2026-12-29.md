@@ -217,6 +217,13 @@ support byte ranges" — the range must be sent to `data.winudf.com`).
 
 ### 9.2 Every fetch path tried this run, with result
 
+> **2027-01-01: the `/tmp/…` paths named throughout §9–§12 no longer exist** (`/tmp` is
+> volatile; the 218 MB XAPK, its splits and the blutter output were never committed and are
+> not persisted). The hashes below remain the identity record: the XAPK is re-obtainable
+> from `apkpure.net` per this section's recipe. Only the small text artifacts that were
+> needed by the repo live in it (`sessions/firmware-corpus` equivalents do not exist for this
+> pass).
+
 | Path | Host | Result |
 |---|---|---|
 | Playwright `browser:goto` download page + `run_code` DOM scrape | `apkpure.com` | **renders**; DOM exposes `d.apkpure.com/b/XAPK/com.aiyin.metaprint?...` only |

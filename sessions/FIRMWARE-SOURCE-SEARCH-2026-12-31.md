@@ -241,6 +241,13 @@ See `sessions/AUDIT-AIYIN-METAPRINT-OTA-2026-12-29.md` §12.10–§12.11. **Clos
 
 ## 7. Artefacts on this Mac (scratch, not committed)
 
+> **2027-01-01: all these `/tmp/…` paths are gone** (`/tmp` is volatile). What was worth
+> keeping is now in `downloads/`: the two BEEPRT/PSDK-family archives
+> `downloads/beeprt-portal/files/BEEPRT_AIYIN label printer SDK240223.zip` (the PSDK audit
+> image, sha256 `cfaeafe5…`) and `downloads/ShippingPrinter-Printer-Driver_3.1.4.500.zip`
+> (+ `downloads/extracted/…pkg`). The `.bin` candidates (`/tmp/ayfw/…`) were all negative
+> for 6181 and are not persisted; they are re-obtainable from their vendor URLs.
+
 `/tmp/sp336624.exe`, `/tmp/sp314500.zip`, `/tmp/sp314/`, `/tmp/tools2/` (BEEPRT tool),
 `/tmp/fwsrc2/` (BOE exe+pkg), `/tmp/ayfw/` (jd250.bin, zero_compressed.bin, t61.prtu),
 `/tmp/psdkex/` (clone), `/tmp/metaprint.xapk` + `/tmp/mp_x/` + `/tmp/mp_arm/` (earlier pass).

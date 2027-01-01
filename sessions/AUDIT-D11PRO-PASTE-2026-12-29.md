@@ -1,5 +1,9 @@
 # AUDIT — the pasted "D11 Pro / 6330H" research text vs. our FICHERO_6181 corpus
 
+> **NOT A PDF — a transcript.** This is a Markdown audit of a pasted AI-generated text
+> (attachment `pasted_text.txt`); it is not a datasheet and not a PDF. The `pdf` skill must
+> be pointed at `downloads/pdf/` (see `downloads/pdf/INDEX.md`), never at this file.
+
 _2026-12-29. Source: user-pasted AI-generated text (attachment `pasted_text.txt`) about an
 AiYin D11 Pro printhead; audited line by line against `PROTOCOL-6181.md`,
 `FIRMWARE-RESEARCH.md`, `sessions/DRIVER-MINING-2026-12-29.md`,

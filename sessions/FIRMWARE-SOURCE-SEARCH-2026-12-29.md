@@ -66,13 +66,27 @@ sha256 `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`.
   the real serial (both were exercised today and both were empty); the fichero.eu media
   API (WordPress) lists every uploaded file and currently has no firmware.
 
-## 4. Artifacts (outside the repo, on the Mac)
+## 4. Artifacts — persisted (2027-01-01), the `/tmp` originals are gone
 
-- `/tmp/fwsrc/fwdownload/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` + `d11pro.zip`
-- `/tmp/fwsrc/machines.json` (fichero machine catalog), `token.txt` (guest token, ephemeral)
-- `/tmp/fwsrc/0xmh/` — clone of `0xMH/fichero-printer` (protocol write-up, no firmware)
-- earlier: `recovered/latest/sources/ref-aiyin-d11pro-2.3.4-firmware-audit.json` (D11 Pro
-  static audit from 2026-11-16: identity, 10 FF dispatch, diagnostic challenge, ring buffer)
+The working copies were written to `/tmp/fwsrc/…` during this pass; `/tmp` is volatile and
+those paths no longer exist. The firmware bytes were persisted into the workspace:
+
+- `downloads/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.zip` (61 405 B, sha256 `2bf15ad088670c4d7d3974f846929ee10a5551bc93bc2f20004e84ba2bde38e5`)
+  — the vendor attachment; unzips to the `.bin`
+- `downloads/d11x/NN0000007_D11Pro_V2.3.4_Aiyin_20240617.bin` (107 032 B, sha256
+  `ddbeaec796e9813f3c322ed5f0fe492be37f358300a09b1798d3fcaccab9cbb1`; same hash as
+  `fichero-protocol-re/corpus/d11pro/…`)
+- `downloads/d11pro.zip.404-HTML-NOT-A-ZIP` — a 404 HTML body, **not** a zip (the attachment
+  download was retried without the Freshdesk hash and landed on the 404 page; renamed so it
+  cannot be mistaken for an artifact); do not treat it as an artifact
+- `corpus/d11pro/` in the repo mirrors the same `.bin` (study-only, see `corpus/README.md`)
+
+Not persisted (and not recoverable from `/tmp`): `machines.json` (fichero machine catalog,
+fetched 2026-12-29; the catalog is re-fetchable from the public `printing/v1/machine` endpoint),
+`token.txt` (guest token, ephemeral by design), the `0xMH/fichero-printer` clone (a GitHub
+repo; re-clone to recover), and the D11 Pro static audit JSON, which is still in the repo:
+`recovered/latest/sources/ref-aiyin-d11pro-2.3.4-firmware-audit.json` (from 2026-11-16:
+identity, 10 FF dispatch, diagnostic challenge, ring buffer).
 
 ## 5. Open / next
 
