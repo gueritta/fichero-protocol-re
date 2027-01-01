@@ -36,12 +36,16 @@ in the same class as the `LuckP_D1X_` devices.
 
 **New since 2026-12-22: the `FB xx` notification family** (see `PROTOCOL-6181.md`).
 Not in smali; only on the wire. `FB 00` / `FB 02` alternate ~1.5 s apart during a print and
-are the only status signal that works when `10 FF 40` is silent. Also: the `AA` ack can
+are the only status signal during a print (`10 FF 40` itself *does* answer between jobs:
+`00` idle, `06` cover-open — `sessions/FF10-C1-COVER-OPEN-2026-12-31.md`). Also: the `AA` ack can
 arrive **after** a 15 s wait (observed 1 s late on a 380 KB frame) — do not treat a timeout
 as a rejection.
 
 **Note:** `10 FF 40` status is not queried by any community driver, and on the 6181 firmware
-(`V3.0.0_YC`) it is **silent** (returns nothing — live 2026-12-29). The earlier "`0xB9` latch"
+(`V3.0.0_YC`) it **answers**: `00` idle, `06` cover-open (2026-12-31 C1/C2 sessions). It was
+recorded **silent** in the 2026-12-29 sweep — the re-pin that settles one reading against the
+other is still pending (printer off the air on 2027-01-01, see
+`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). The earlier "`0xB9` latch"
 reading was the **MTU announcement** `02 B9 00` (MTU 185), not a status byte — there is no
 `0xB9` status latch. The blocked-device failure it described ("battery shows, paper feeds,
 zero ink") is instead the **over-width lock-up** (a raster >1648 dots), recovered only by a
@@ -154,7 +158,9 @@ closed. Neither is a test to run here; both need a source we cannot reach from t
 ## P2 — unverified, low priority
 
 - `1D 0C` vs `1B 4A 50` — **resolved 2026-12-22 (0xMH audit)**: both exist; `1D 0C` is the
-  job-end position command, `1B 4A 50` the end-of-job dot feed.
+  job-end position command, `1B 4A 50` the end-of-job dot feed. **Root cause of the Feed-80
+  ~50 cm dump bisected 2026-12-29: `enable → 1D 0C` is a form-feed once the job is enabled**
+  (`1B 4A 50` is a bystander); mitigated by ESC K rewind — see `ISSUES.md` §1.
 - `10 FF 84 nn` vs the 6181's `10 FF 10 03 nn` paper type — **resolved 2026-12-22 (0xMH
   audit)**: per subclass. D11s = `10 FF 84 nn` (`AiYinNormalDevice.setLabelPaper`),
   6181 A4 = `10 FF 10 03 nn` (A40a). Both in the SDK.

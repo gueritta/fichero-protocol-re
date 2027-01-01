@@ -23,10 +23,10 @@ Crafts&Co 4777 mini and the AiYin bootloader, but **no hardware for those here**
 | Job choreography | paper `10 FF 10 03 01` → wakeup `00`×12 → enable `10 FF FE 01` → raster (credit-gated 20 B chunks) → feed `1B 4A 50` → stop `10 FF FE 45` → ack `AA`/`OK` on FF01 (tolerate interleaved `FB xx`). |
 | Rewind | **`1B 4B <dots>` (ESC/POS ESC K, ~8 dots/mm)** in the envelope wakeup→enable→`1B 4B n`→stop. Works (500/300/600 mm verified). `10 FF 81 n` and `1F 11 n` are **no-ops**. Over-rewind recovers by feeding forward `1B 4A <dots>`. |
 | Panic/abort | **No cancel opcode.** `10 FF FE 45` (STOP) → wakeup → enable → STOP → liveness `10 FF 20 F0`. Returns to answerable state in ~2-3 s (answers may lag a few s after heavy motor activity — retry before diagnosing). |
-| Status `10 FF 40` | **Silent** on the 6181 (no reply). Bit table in the docs is smali-derived only. `FB xx` frames are the only live status signal. |
+| Status `10 FF 40` | **Answers** on the 6181: `00` idle, `06` cover-open (`sessions/FF10-C1-COVER-OPEN-2026-12-31.md` + C2; a cover-open transition also emits a bare `06` on FF01). The older "silent" reading was the 2026-12-29 sweep only — the re-pin is still pending because the printer was off the air on 2027-01-01 (`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). Bit table in the docs is smali-derived only; `FB xx` frames carry the rest of the live status. |
 | Identity | model `10 FF 20 F0`→`FICHERO_6181`; version `10 FF 20 F1`→`V3.0.0_YC`; serial `10 FF 20 F2`; battery `10 FF 50 F1`; info `10 FF 70` (pipe-delimited, **no width field**). |
 | Live-verified misc | speed set `10 FF C0 03`→`00 ff`; recovery `10 FF 04`→`OK` (NOT a factory reset, NOT a lock-up fix); diagnostic `10 FF FF nn`→nibble transform. Mode `10 FF 30 27 nn` and width set `10 FF 15` are **silent**; `FC FF` framed family **silent**. |
-| Feed quirk | A bare feed does nothing; the feed/rewind only works inside the enable→…→stop envelope. The old Feed-80 button sequence (enable→`1D 0C`→`1B 4A 50`→stop) dumps ~50 cm — root cause still open, but rewind exists as mitigation. |
+| Feed quirk | A bare feed does nothing; the feed/rewind only works inside the enable→…→stop envelope. The old Feed-80 button sequence (enable→`1D 0C`→`1B 4A 50`→stop) dumps ~50 cm — **root cause bisected** (`ISSUES.md` §1): `enable → 1D 0C` is a form-feed; `1B 4A 50` is a bystander. Mitigation: ESC K rewind, plus `1B 4A 50` forward recovery after an over-rewind. |
 
 ## Safety rules (non-negotiable)
 

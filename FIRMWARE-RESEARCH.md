@@ -356,6 +356,9 @@ commands (`10 FF xx` family), debug UART is log-only (~266667 baud, 3.3 V TTL).
 
 ## 7. Open leads (static, unverified)
 
+Dated sub-sections below (§7.1–§7.4) record the closed-out passes; the newest is **§7.4**
+(vendor PSDK binaries from help.beeprt.net — no firmware in them, see also §9 sources).
+
 | Lead | Status |
 |---|---|
 | Flash-read command type in the OEM bootloader | Not in the SDK; would need type fuzzing — **forbidden** (type 3/4/6/7 payloads can erase flash) |
