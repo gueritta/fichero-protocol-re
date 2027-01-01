@@ -552,6 +552,17 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   `AssetManifest.bin`). Only addition: `test.fichero.luckjingle.com` from 1.1.13, and more BLE
   flasher classes (`LJFirmwareEncrypt/NoEncryptUpdater`, `YXFirmwareUpdater`) from 1.1.18 — all
   local `1B 10` paths, no downloader. ⇒ no older version reveals a firmware host, URL or image.
+- **CT / subdomain sweep — no hidden firmware host (`sessions/CT-SUBDOMAIN-SWEEP-2027-01-01.md`):**
+  `crt.sh` for `luckjingle.com` (1222 certs, 72 names), `iprtapp.com` (598/53),
+  `aiyinprinter.com.cn` (64/4) yields ~130 hostnames the AOT never mentions. All the live ones
+  are websites/admins/drivers/OSS: `app.download.luckjingle.com` (app-download SPA, public API
+  `appDownload/list` + `appVersion/list` + `manualsList`), `tp.download.luckjingle.com` (A4-8028
+  driver page), `api.eu`/`api.cn.luckjingle.com` (admin SPA “luckjingle app管理”),
+  `api.pp.luckjingle.com` (admin framework v3.8.0 banner), `pso.*` (cancel-account web apps),
+  `guestkey.iprtapp.com` (visitor uni-app), `realtime-api`/`wiot` (hello), `fs`/`oss-deva`
+  (403 OSS). `manualsList` is public and lists the **FICHERO_6181 manual PDF only**. No
+  firmware/file host, no second API tenant with firmware data. **Remainder: ISSUES §2 (FF 10),
+  a privileged/vendor account, or hardware flash read — nothing else is reachable.**
 
 ## 8. Safety rules for anything firmware-related
 
