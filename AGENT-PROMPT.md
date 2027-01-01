@@ -23,10 +23,39 @@ Crafts&Co 4777 mini and the AiYin bootloader, but **no hardware for those here**
 | Job choreography | paper `10 FF 10 03 01` → wakeup `00`×12 → enable `10 FF FE 01` → raster (credit-gated 20 B chunks) → feed `1B 4A 50` → stop `10 FF FE 45` → ack `AA`/`OK` on FF01 (tolerate interleaved `FB xx`). |
 | Rewind | **`1B 4B <dots>` (ESC/POS ESC K, ~8 dots/mm)** in the envelope wakeup→enable→`1B 4B n`→stop. Works (500/300/600 mm verified). `10 FF 81 n` and `1F 11 n` are **no-ops**. Over-rewind recovers by feeding forward `1B 4A <dots>`. |
 | Panic/abort | **No cancel opcode.** `10 FF FE 45` (STOP) → wakeup → enable → STOP → liveness `10 FF 20 F0`. Returns to answerable state in ~2-3 s (answers may lag a few s after heavy motor activity — retry before diagnosing). |
-| Status `10 FF 40` | **Answers** on the 6181: `00` idle, `06` cover-open (`sessions/FF10-C1-COVER-OPEN-2026-12-31.md` + C2; a cover-open transition also emits a bare `06` on FF01). The older "silent" reading was the 2026-12-29 sweep only — the re-pin is still pending because the printer was off the air on 2027-01-01 (`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). Bit table in the docs is smali-derived only; `FB xx` frames carry the rest of the live status. |
+| Status `10 FF 40` | **Answers** on the 6181: a single byte on FF01 in ~0.9 s — **`06` = idle / cover closed, `00` = cover open** (re-pinned 2027-01-01: 5× idle → `06`×5; 5× cover-open → `06,06,06,00,00`, flips once the lid is actually open — `sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). This reverses the C1/C2 `00`/`06` reading (`sessions/FF10-C1-COVER-OPEN-2026-12-31.md`); the 2026-12-29 "silent" reading is wrong. Bit table in the docs is smali-derived only; `FB xx` frames carry the rest of the live status. |
 | Identity | model `10 FF 20 F0`→`FICHERO_6181`; version `10 FF 20 F1`→`V3.0.0_YC`; serial `10 FF 20 F2`; battery `10 FF 50 F1`; info `10 FF 70` (pipe-delimited, **no width field**). |
 | Live-verified misc | speed set `10 FF C0 03`→`00 ff`; recovery `10 FF 04`→`OK` (NOT a factory reset, NOT a lock-up fix); diagnostic `10 FF FF nn`→nibble transform. Mode `10 FF 30 27 nn` and width set `10 FF 15` are **silent**; `FC FF` framed family **silent**. |
 | Feed quirk | A bare feed does nothing; the feed/rewind only works inside the enable→…→stop envelope. The old Feed-80 button sequence (enable→`1D 0C`→`1B 4A 50`→stop) dumps ~50 cm — **root cause bisected** (`ISSUES.md` §1): `enable → 1D 0C` is a form-feed; `1B 4A 50` is a bystander. Mitigation: ESC K rewind, plus `1B 4A 50` forward recovery after an over-rewind. |
+
+## Rea — the mandatory route for the next smali / firmware audit
+
+**The Rea package is enabled and callable** (`use_package Rea`; 207 tools cached; MCP server
+`Rea`, command `npx rea-agents mcp`, state running). From 2027-01-01 the **next** smali /
+firmware audit goes **through Rea's tools**, not through text pasted into the chat or copied
+into a Markdown digest.
+
+What that means in practice:
+
+| target | Rea tool |
+|---|---|
+| APK smali (e.g. `com.lj.fichero` → `UpdatePrinterESC`, `DataAnalyzeESC`) | `Rea:inspect_android_package`, `Rea:inspect_android_class`, `Rea:inspect_android_method`, `Rea:search_android_classes`, `Rea:trace_android_references` |
+| firmware image (D11 Pro `.bin`, YC3122 quad images, NIIMBOT containers) | `Rea:inspect_artifact` / `Rea:extract_artifact` (archive), then the native side: `Rea:search_bytes`, `Rea:list_strings`, `Rea:search_strings`, `Rea:xrefs`, `Rea:analyze_function`, `Rea:procedure_pseudo_code`, `Rea:trace_feature` |
+| packet capture (`sessions/RUNTIME-CAPTURE-CELLULAR-2027-01-01.pcap`) | `Rea:inspect_packet_capture`, `Rea:inspect_packet_fields` |
+| any evidence claim | keep the returned Evidence (SHA-256, addresses, offsets) in the session note |
+
+Rules for that audit:
+
+- **Do not paste smali / firmware text into the prompt as the evidence.** A transcript is not
+  evidence: no addresses, no digests, no page numbers. Open the artifact with Rea and cite
+  the returned addresses/digests.
+- The artifact must be a real file on disk: `fichero-protocol-re/corpus/d11pro/…bin`,
+  `downloads/pdf/…` for the PDFs, the APK/XAPK when it is still available. Rea reads the file,
+  not the chat.
+- Rea's tools need approval — the first call in a session may sit on a permission prompt.
+- Residual unknowns stay explicit: a Rea "unknown" is a finding, not a gap to fill with
+  speculation.
+- Read-only. Nothing Rea does here touches the printer or flashes anything.
 
 ## Safety rules (non-negotiable)
 
@@ -49,6 +78,7 @@ Crafts&Co 4777 mini and the AiYin bootloader, but **no hardware for those here**
 | What is still open | `OPEN-QUESTIONS.md` (P0/P1/P2 plan) + `ISSUES.md` (open bugs, Feed-80 status) |
 | Firmware obtainability / web-API close-out | `FIRMWARE-RESEARCH.md` §7 + `sessions/FIRMWARE-API-FAILURE-ANALYSIS-2027-01-01.md` (failure points, open leads, skills fit) — next-run prompt at workspace root `NEXT-RUN-FIRMWARE-API-PROMPT.md` |
 | Cross-checking a community repo | `COMMUNITY-*.md` + `VENDOR-PSDK-AIYIN-CROSSCHECK.md` (facts only, `file:line` anchors — licence rule) |
+| **Any smali / firmware audit (the next one)** | **`NEXT-AUDIT-ROUTING.md`** — route it through the `Rea` package's tools (`inspect_android_package`, `analyze_function`, `search_bytes`, …); never use pasted text as evidence |
 | Web UI / browser driver | `ble-web/` (`protocol.js` = 1:1 command table, `index.html` app, `dist.html` built; `python3 build.py` rebuilds) |
 | Hardware verification helper | `tools/verify_ble.py` |
 | Historical context | `sessions/` (dated logs + audit — **only when asked**; living docs supersede them) |

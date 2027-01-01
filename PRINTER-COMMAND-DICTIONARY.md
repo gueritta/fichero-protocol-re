@@ -134,7 +134,7 @@ known UI/register mismatch left as-is.
 |---|---|---|
 | Speed get | `10 FF 20 A0` | ❌ **no reply** on this firmware → speed stays `null` |
 | Speed set | `10 FF C0 03` | ✅ **replies `00 ff`** (live 2026-12-29, `probe_gaps.py --group F`) |
-| Status | `10 FF 40` | 🧪 sweeps; replies with a bitfield (`00` = idle/ok); media-empty bits not decoded |
+| Status | `10 FF 40` | ✅ **answers** — single byte on `FF01` (~0.9 s): **`06` = idle / cover closed, `00` = cover open**. Re-pinned 2027-01-01 (5× idle → `06`×5; 5× cover-open → `06,06,06,00,00`, `sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). The 2026-12-29 "silent" reading is wrong; media-empty bits not decoded |
 
 ---
 
@@ -145,7 +145,7 @@ From `_probe_commands.py` — the full SDK surface never exercised live:
 | Name | Hex | SDK source (`BaseNormalDevice`) | Live result |
 |---|---|---|---|
 | Info | `10 FF 70` | `printInfoLuck :742` | ✅ replied |
-| Status | `10 FF 40` | `printerStatusLuck :770` | 🧪 bitfield |
+| Status | `10 FF 40` | `printerStatusLuck :770` | ✅ single byte: `06` idle / `00` cover-open (re-pinned 2027-01-01, 5× each) |
 | Density get | `10 FF 11` | `getDensityLuck :570` | ✅ replied |
 | Shut-time | `10 FF 13` | `getShutTimeLuck :587` | ✅ replied |
 | Speed get | `10 FF 20 A0` | `getSpeedLuck :591` | ❌ no reply |
@@ -161,6 +161,13 @@ From `_probe_commands.py` — the full SDK surface never exercised live:
 | Rewind | `1B 4B <dots>` | ESC/POS ESC K (not in SDK smali; found by probe) | ✅ retract `<dots>` dots, ~8 dots/mm — envelope REQUIRED (`00x12 → 10 FF FE 01 → 1B 4B n → 10 FF FE 45`). Live 2026-12-29: 255 dots ≈ 32 mm rewound; 500/300/600 mm all worked |
 | Rewind (no-op) | `10 FF 81 <n>` / `1F 11 <n>` | `EBackLineDot` / `adjustPositionAuto` | ❌ no effect on the 6181 (no reply, paper does not move) |
 | Model | `10 FF 20 F0` | `printerModelLuck` (known-good) | ✅ |
+| OpenScreenArg | `10 FF 60 00` / `10 FF 60 01` | (PSDK leftover — screen off / screen on) | ❌ **no reply** (live 2027-01-01, health ALIVE after) |
+| ENfcPaper | `10 FF 35 12` | (PSDK leftover) | ❌ **no reply** (live 2026-12-29 + re-test 2027-01-01) |
+| ENfcUID | `10 FF 35 21` | (PSDK leftover) | ❌ **no reply** (live 2026-12-29 + re-test 2027-01-01) |
+| ENfcUsedLength | `10 FF 35 22` | (PSDK leftover) | ❌ **no reply** (live 2027-01-01) |
+| ENfcRestLength | `10 FF 35 23` | (PSDK leftover) | ❌ **no reply** (live 2027-01-01) |
+| BT-type GET | `1F B2 10` | (PSDK leftover — **read only**, never `1F B2 11` SET) | ❌ **no reply** (live 2026-12-29 + re-test 2027-01-01) |
+| BT-MAC candidate | `10 FF 20 F3` | (thermoprint family candidate) | ❌ **no reply** — no MAC payload; `10 FF 70` stays the only MAC carrier (live 2027-01-01) |
 
 > **Key finding:** `10 FF 15` (width set) answers **no reply** on the 6181, so the bridge
 > **cannot learn** the head width from the printer — width is a per-request render parameter,
@@ -298,7 +305,16 @@ The Studio's `printerClient.ts` is the single client that wraps both backends
 - ✅ **Verified live:** model/version/serial/battery, info `10 FF 70`, shut-time `10 FF 13`,
   density get/set (0–5), the full job choreography (`wakeup/enable/paper-type/raster/feed/stop`),
   stop-ack `AA`/`OK` with `FB xx` interleaving, credit gating, MTU announce.
-- 🧪 **Swept but inconclusive:** status `10 FF 40` (bitfield, media bits un-decoded — group C needs operator action).
+- ✅ **Status `10 FF 40` re-pinned (live 2027-01-01, `sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`):**
+  it **answers** — a single byte on `FF01` in ~0.9 s. 5× idle (cover closed) → `06` every time;
+  5× cover-open → `06, 06, 06, 00, 00` (flips to `00` once the lid is actually open). So
+  **`06` = idle/cover-closed, `00` = cover-open** — the reverse of the C1/C2 reading, and the
+  2026-12-29 "silent" note is wrong. Only one byte, so a wide bitfield does not come from this
+  getter; media-empty/battery/hot bits remain undecoded (look at `FB xx`/`ff xx` frames).
+- ❌ **PSDK leftovers all silent (live 2027-01-01, tiers 1–2):** `10 FF 60 00`/`60 01`
+  (OpenScreenArg), `10 FF 35 22` (ENfcUsedLength), `10 FF 35 23` (ENfcRestLength),
+  `10 FF 20 F3` (BT-MAC candidate), plus the re-tests `10 FF 35 12`, `10 FF 35 21`, `1F B2 10`
+  → **NO REPLY**, health `FICHERO_6181` ALIVE after each. The family is absent on `V3.0.0_YC`.
 - ❌ **No reply on 6181** (live 2026-12-29): speed get `10 FF 20 A0`, width set `10 FF 15`
   (1616/1648/1678/1700 all silent), **mode `10 FF 30 27 nn` (nn 0..15 all silent)**,
   markers `1B BB CC/BB/AA`, **entire framed `FC FF` family** (cover-open, platform, vendor 30-lane).
@@ -338,6 +354,7 @@ below); otherwise CoreBluetooth SIGABRTs the child process on TCC.
 
 | Script | Paper | What it probes |
 |---|---|---|
+| `probe_psdk_leftovers.py` | **zero** | W2 / bench session A: the PSDK-leftover sweep in one BLE connection — `10 FF 60 00/01`, `10 FF 35 12/21/22/23`, `1F B2 10` (GET only), `10 FF 20 F3`, then `10 FF 40` ×5 idle + ×5 cover-open (operator cue, `--skip-cover` to omit). Hard-refuses `10 FF 03` / `1F B2 11` / `1F 90 01`; health `10 FF 20 F0` after **every** probe (1 retry after 3 s, then abort). Result 2027-01-01: all eight getters NO REPLY, `10 FF 40` answers `06`/`00`. |
 | `probe_gaps.py` | **zero** | Re-attacks every 🔬/🧪/❌ gap: `--group A` mode `30 27 nn` brute-force (nn 0..15, OK vs ER), `B` width hypotheses 1616/1648/1678/1700, `C` status `10 FF 40` under 3 physical states, `D` vendor `FC FF 30 10/11/12`, `E` framed cover-open/platform, `F` speed/recovery/markers/diagnostic, `G` identity dump. Query/set only — no raster, no feed. |
 | `probe_width_ink.py` | **~2 mm per width** | Prints ONE thin full-black stripe (`--rows` dots tall, default 16 ≈ 2 mm) and measures ink width with a ruler. **Hard-clamped to `MAX_SAFE_DOTS = 1648`** — any width >1648 is refused (exit 3) because it locks up the printer. `--dry-run` shows the exact bytes offline. |
 | `probe_credit.py` | **zero** | The FF03 credit-flow-control probe (OPEN-QUESTIONS P0): subscribes FF01+FF03, timestamps every FF03 `01 NN` credit grant and `02 lo hi` MTU frame, and reports whether credit is pushed unsolicited or gated on an in-flight raster. No raster/feed. `--poke` sends `10 FF 40` + wakeup mid-watch to see if they provoke credit. |

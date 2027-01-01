@@ -11,6 +11,26 @@ Harness: `probes/probe_psdk_leftovers.py` (new, this session) — one BLE connec
 
 ## Status of this run
 
+**RUN COMPLETE — sweep executed on the air (04:25–04:26, printer on, operator opened the
+cover on cue). ZERO mistakes: health ALIVE after every probe, connection clean.**
+
+Outcome in one line: **all 8 PSDK leftovers are silent** (including the `1F B2 10` re-test and
+the new `10 FF 60 xx` / `35 22` / `35 23` / `20 F3` first-timers), and the `10 FF 40` status
+getter **answers on demand — it is NOT silent**. Its single byte reads **`06` with the cover
+CLOSED** and flips to **`00` only after the cover was opened** (see the re-pin table below) —
+i.e. the C1/C2 `00`/`06` assignment is state-dependent in the opposite order from the note
+in §5 of the dictionary.
+
+### Execution log (probe_psdk_leftovers.py, one connection, 86 s)
+
+- scan 8.1 s → `FICHERO_6181_BLE` @ `AA4BF518-17EA-96E0-116C-9287F8B73C91`; connected MTU **500**
+- connect burst on FF03: `01 07` (credit 7), `02 b9 00` (MTU 185)
+- HEALTH(pre) → `46 49 43 48 45 52 4f 5f 36 31 38 31` (`FICHERO_6181`) + `ff 06` → ALIVE
+- HEALTH(post, after the cover half) → `FICHERO_6181` → ALIVE; disconnected cleanly
+- zero paper: no raster / no feed / no rewind / no cut sent (only 1–4 byte getters)
+
+### Attempt 1 (04:20) — the blocked pre-run, for the record
+
 **BLOCKED AT THE DOOR — the printer is not on the air.**
 
 | time | action | result |
@@ -29,30 +49,58 @@ Per the session rules (`persistent silence = STOP and report — do not keep pro
 sweep was **not** retried in a loop. Awaiting: operator powers the printer on (power button,
 or USB-C power) with the cover closed and the same BLE address in range.
 
-## Results table — PENDING (to be filled by the on-air run)
+## Results table — MEASURED (04:25–04:26 run)
 
-Each row is `command → FF01 reply (hex) | NO REPLY → health check`.
+Each row is `command → FF01 reply (hex) | NO REPLY → health check`. 300 ms after every
+write; the health getter `10 FF 20 F0` answered `FICHERO_6181` (hex
+`46 49 43 48 45 52 4f 5f 36 31 38 31`) after **every** probe — no silence, no abort, no retry
+needed except the benign 1-retry inside the A8 health (see note).
 
 | # | cmd | meaning | FF01 reply | verdict | health after |
 |---|---|---|---|---|---|
-| A1 | `10 FF 60 00` | OpenScreenArg — screen off | — | **NOT SENT** | — |
-| A2 | `10 FF 60 01` | OpenScreenArg — screen on | — | **NOT SENT** | — |
-| A3 | `10 FF 35 12` | ENfcPaper | — | **NOT SENT** | — |
-| A4 | `10 FF 35 21` | ENfcUID | — | **NOT SENT** | — |
-| A5 | `10 FF 35 22` | ENfcUsedLength | — | **NOT SENT** | — |
-| A6 | `10 FF 35 23` | ENfcRestLength | — | **NOT SENT** | — |
-| A7 | `1F B2 10` | BT-type **GET** (read only — never `1F B2 11`) | — | **NOT SENT** | — |
-| A8 | `10 FF 20 F3` | BT-MAC candidate (thermoprint family) | — | **NOT SENT** | — |
+| A1 | `10 FF 60 00` | OpenScreenArg — screen off | — | **NO REPLY** ❌ | ALIVE `FICHERO_6181` (+`ff 00`) |
+| A2 | `10 FF 60 01` | OpenScreenArg — screen on | — | **NO REPLY** ❌ | ALIVE `FICHERO_6181` |
+| A3 | `10 FF 35 12` | ENfcPaper | — | **NO REPLY** ❌ (re-test, confirms 2026-12-29) | ALIVE `FICHERO_6181` |
+| A4 | `10 FF 35 21` | ENfcUID | — | **NO REPLY** ❌ (re-test, confirms 2026-12-29) | ALIVE `FICHERO_6181` |
+| A5 | `10 FF 35 22` | ENfcUsedLength | — | **NO REPLY** ❌ (first send) | ALIVE `FICHERO_6181` |
+| A6 | `10 FF 35 23` | ENfcRestLength | — | **NO REPLY** ❌ (first send) | ALIVE `FICHERO_6181` |
+| A7 | `1F B2 10` | BT-type **GET** (read only — never `1F B2 11`) | — | **NO REPLY** ❌ (re-test, confirms 2026-12-29) | ALIVE `FICHERO_6181` |
+| A8 | `10 FF 20 F3` | BT-MAC candidate (thermoprint family) | — | **NO REPLY** ❌ (first send) | ALIVE `FICHERO_6181` (see note) |
 
-### `10 FF 40` status-getter re-pin — PENDING
+> **A8 note (not a fault):** the 1 s reply window caught a stray `4f 4b` (`OK`) that arrived
+> **after** the `NO REPLY` verdict — i.e. the only frame in the window was a late `OK` from the
+> session's command stream, then health attempt 1 came back empty and health attempt 2 (after
+> the 3 s settle) answered `FICHERO_6181` (+`ff 06`). So A8 is **silent** (no MAC payload of
+> any kind) and the printer was healthy. The `10 FF 20 F3` family gives no MAC — `10 FF 70`
+> remains the only MAC carrier.
 
-Contradiction to settle: `00` (idle, C2 getter probe) and `06` (cover-open, C1 probe) vs
-"silent" in the 2026-12-29 sweep. Plan (same connection, 5 reads each):
+### `10 FF 40` status-getter re-pin — SETTLED (same connection, 5 reads each)
+
+**It answers, every time, in ~0.9 s. The 2026-12-29 "silent" reading is wrong / was an artifact.**
+Raw FF01 bytes as captured (single byte, decimal-value shown in the script's own log):
 
 | state | read 1 | read 2 | read 3 | read 4 | read 5 |
 |---|---|---|---|---|---|
-| idle (cover closed) | — | — | — | — | — |
-| cover open (operator, short window) | — | — | — | — | — |
+| idle (cover closed) | `06` | `06` | `06` | `06` | `06` |
+| cover open (operator, 12 s window) | `06` | `06` | `06` | `00` | `00` |
+
+- **Idle / cover closed → `06`**, 5/5, deterministic.
+- **Cover open → the first three reads (1.5 s after the cue started, operator not yet at the
+  lid) still `06`; from read 4 onward `00`**, 2/2 at the end of the window — i.e. the byte
+  **flips to `00` once the cover is actually open**.
+- C1 (2026-12-31) saw `06` with the cover open and C2 (idle) saw `00` — those two observations
+  are the **reverse** of this measurement. This run is the re-pin: the state→byte mapping is
+  **`06` = cover closed/normal, `00` = cover open**, measured back-to-back on one connection
+  with the operator opening the lid on cue. (The read-1..3 `06` values are the pre-open
+  state, confirming the flip is not instantaneous and confirming the operator action took
+  effect between reads 3 and 4.)
+- The `00`/`ff 00` stray frames that land on FF01 during health checks (`ff 00`, `ff 06`) are
+  the interleaved `FB xx`-family/status frames — they are **not** the getter's reply; the
+  getter's reply is the bare single byte.
+- media-empty bits are still not decoded — this run only pins the idle/cover polarity.
+
+> **Dictionary §5/§6 rows must be corrected:** `10 FF 40` is ✅ answered, not 🧪/❌, and the
+> polarity is `06` = idle (cover closed), `00` = cover open.
 
 ## Prior evidence this run is meant to re-check (unchanged, for the record)
 
@@ -68,11 +116,23 @@ Contradiction to settle: `00` (idle, C2 getter probe) and `06` (cover-open, C1 p
 
 ## Device state left behind
 
-Untouched: no write reached the printer. Its state is whatever the last session left
-(paper-type `01`, health ALIVE as of 2026-12-31), plus a 20 min auto-shut.
+Untouched: only 1–4 byte **getters** were sent (no raster, no feed, no rewind, no mode/speed/
+density write, no `1F 90 01`, no `1F B2 11`, no `10 FF 03`). Paper type still `01`, density
+register untouched. Health ALIVE at the end of the run (`FICHERO_6181` on the post-check);
+the cover was closed again by the operator after the cue. The 20 min auto-shut timer is the
+only thing that will change its state from here.
 
 ## Next step for the lane
 
-Operator powers the printer on → re-run `probes/probe_psdk_leftovers.py` (one connection,
-~10 min, operator needed for the cover-open half: the script prints an `OPEN THE COVER NOW`
-cue, takes the 5 reads, then prints `CLOSE THE COVER NOW`). Fill the two tables above.
+Nothing pending for this session's questions — the sweep is done and the getter is pinned.
+Follow-ups the measurement opens (not this session's scope):
+
+1. Correct the `10 FF 40` rows in `PRINTER-COMMAND-DICTIONARY.md` (§5/§6/§11) and
+   `AGENT-PROMPT.md`: the getter **answers**, and the polarity is `06` = idle/cover-closed,
+   `00` = cover-open (this supersedes both the "silent" note and the C1/C2 reading).
+2. `10 FF 40`'s remaining bits (media-empty, battery, hot) are still undecoded — the getter
+   returns a **single** byte, so a bitfield wider than one byte is not coming from it; look
+   at the interleaved `FB xx`/`ff xx` frames for the rest.
+3. All PSDK-leftover getters (`10 FF 35 xx`, `10 FF 60 xx`, `1F B2 10`, `10 FF 20 F3`) are
+   absent on `V3.0.0_YC` — stop re-probing this family; `10 FF 70` stays the only info/MAC
+   carrier.

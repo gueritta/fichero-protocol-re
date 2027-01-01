@@ -37,15 +37,17 @@ in the same class as the `LuckP_D1X_` devices.
 **New since 2026-12-22: the `FB xx` notification family** (see `PROTOCOL-6181.md`).
 Not in smali; only on the wire. `FB 00` / `FB 02` alternate ~1.5 s apart during a print and
 are the only status signal during a print (`10 FF 40` itself *does* answer between jobs:
-`00` idle, `06` cover-open — `sessions/FF10-C1-COVER-OPEN-2026-12-31.md`). Also: the `AA` ack can
+single byte `06` idle / cover closed, `00` cover open — re-pinned 2027-01-01,
+`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). Also: the `AA` ack can
 arrive **after** a 15 s wait (observed 1 s late on a 380 KB frame) — do not treat a timeout
 as a rejection.
 
 **Note:** `10 FF 40` status is not queried by any community driver, and on the 6181 firmware
-(`V3.0.0_YC`) it **answers**: `00` idle, `06` cover-open (2026-12-31 C1/C2 sessions). It was
-recorded **silent** in the 2026-12-29 sweep — the re-pin that settles one reading against the
-other is still pending (printer off the air on 2027-01-01, see
-`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`). The earlier "`0xB9` latch"
+(`V3.0.0_YC`) it **answers**: single byte `06` idle / cover closed, `00` cover open —
+re-pinned 2027-01-01, 5× idle and 5× cover-open on one connection
+(`sessions/BENCH-A-PSDK-LEFTOVERS-2027-01-01.md`), which **reverses** the C1/C2 `00`/`06`
+reading (`sessions/FF10-C1-COVER-OPEN-2026-12-31.md`); the 2026-12-29 "silent" reading is
+wrong. The earlier "`0xB9` latch"
 reading was the **MTU announcement** `02 B9 00` (MTU 185), not a status byte — there is no
 `0xB9` status latch. The blocked-device failure it described ("battery shows, paper feeds,
 zero ink") is instead the **over-width lock-up** (a raster >1648 dots), recovered only by a
