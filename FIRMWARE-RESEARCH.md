@@ -432,6 +432,32 @@ an AiYin `.bin` container sample for another model. No image, no source, no `.bi
   `FF 10` capture with forced overrun. Evidence: `sessions/FF10-SEMANTICS-2026-12-29.md` and
   `sessions/FF10-SEMANTICS-D11PRO-FOLLOWUP.md`; tracked as `ISSUES.md` §2.
 
+### 7.2 Host-family + AOT endpoint sweep + GitHub code search (2027-01-01) — all negative
+
+Second close-out pass once the Mac node came back (it had been unreachable). Full record:
+`sessions/HOST-FAMILY-AOT-SWEEP-2027-01-01.md`.
+
+- **Regional host family, new and closed.** `net_host.dart` builds the metaprint base from a
+  5-domain suffix list; the resulting `metaprint-api-cn.iprtapp.com`,
+  `metaprint-api.aynapp.aiyinprinter.com.cn`, `metaprint-api-cn.aynapp.aiyinprinter.com.cn`
+  all resolve (43.109.215.36 / CNAME cluster-hk0.ali. / 175.12.98.104). **All four metaprint
+  hosts return `200 {"err":0}` (no `data`) for `POST /api/v1/firmware/latest`** with the §12.10
+  token, in `zh_CN` and `en_US` ⇒ same tenant, same empty answer. cprint aliases 404,
+  `coreprint-api-stg` `KICK_OUT` (other realm). `fs.iprtapp.com` / `oss-prob.iprtapp.com` 403;
+  `oss-labelix-*` / `oss-proa.aynapp.*` NXDOMAIN.
+- **227 unique `/api/...` routes** from the blutter tree; firmware surface in 2.6.6 is exactly
+  `/api/v1/firmware/latest` + `/api/v1/firmware/upgrade` (no `upgradeN` literal in this build).
+  Firmware-adjacent and not a source: `/api/v1/version/latest` (app version),
+  `/api/v1/oss/presigned` (upload presign `{filename}` → `OssBean`, no read path),
+  `/api/v1/device-app/*`, `/api/v1/cloud-print/*`.
+- **GitHub code search** (the previously un-run facet; `gh`, 11 queries) → no image, no source.
+  New: `LuckJingle-XM/luck_print_sdk` (124 files, SDK headers only — 0 hits for firm/ota/bin/updat)
+  and `pawelchcki/labeler` — an **independent parallel RE project** that repeats our negatives:
+  same D11 Pro sha256, same `api.fichero.luckjingle.com/api/apis/public/firmware` endpoint
+  (`bluetooth_name, sn, model, version`), *"No real D11s firmware was obtained"*, *"does not
+  resolve the `FF 10` discard payload"*. `PR:BOOT_MODE` hits only this repo.
+- **Verdict unchanged: no 6181 image, `FF 10` still open, no new bench lead.**
+
 ## 8. Safety rules for anything firmware-related
 
 1. **Never fuzz the bootloader.** Types 3/4/6/7 in update mode can erase flash. Read-only
