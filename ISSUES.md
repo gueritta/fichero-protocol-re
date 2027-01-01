@@ -112,6 +112,15 @@ from this image.** New / tightened evidence:
   code (`AiYinUploadErrorCode`, a single-byte bitmask). `resetDiscardingDataState()` is
   called on connect/disconnect only (`recovered/.../V3/f.java:97`, `V3/a.java:108`).
 
+**W3 result (2027-01-01) — 4th negative: `FF 10` is not emitted on a fault fired mid-job.**
+Cover opened during an in-flight 1648×64 raster (paused at 330/660 chunks, 6 629 B written,
+credit-gated): FF01 carried only the 2-byte **`FF 06`** on cover-open and **`FF 00`** on
+cover-close — the `FF <state>` family, no 6-byte `FF 10 a b c d` (0 hits, both runs). The
+raster resumed after the fault to 660/660, `AA` on stop, health `FICHERO_6181` ALIVE at every
+phase (no power-cycle, no stall). So the 6181 does report a mid-job cover fault, but on the
+2-byte `FF xx` line, not the 6-byte frame (`sessions/FF10-MIDJOB-2027-01-01.md`,
+`probes/probe_ff10_midjob.py`). ISSUE stays **open** — still no `FF 10` frame to decode.
+
 **To close (unchanged, now precisely named):** (a) obtain + disassemble a 6181/A4 firmware
 image (find its `FF 10` reporter the way `0x01028784` was traced here, then read the writes
 to offsets 2–5), or (b) capture real `FF 10` payloads on the 6181 while forcing an overrun and
