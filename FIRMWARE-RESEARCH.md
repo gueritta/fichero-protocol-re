@@ -543,6 +543,15 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   and nothing else**: no OTA host, no CDN/OSS, no MQTT, no QUIC/UDP-443, 0 plain HTTP, no
   download (largest server→client blob 2 898 B). Bodies stay invisible without TLS plaintext
   (needs root or an instrumented build) — but those endpoints/fields are already in the Dart AOT.
+- **Older Fichero app builds — no new channel (`sessions/OLD-FICHERO-VERSIONS-SWEEP-2027-01-01.md`):**
+  APKPure's direct endpoint (`d.apkpure.net/b/XAPK/com.lj.fichero?versionCode=N`, internal code
+  sweep 1…189) archives **19 builds, 1.0.5 → 1.1.23**. Scanned every one (dex + libapp.so strings,
+  asset list, >20 KB blobs): **same two LuckJingle hosts in all of them**, same `public/firmware`
+  + `sdk/check2` strings, the same `com.lj.api.bean.FirmWare` bean back to 1.0.5, **zero Dart
+  firmware strings**, **no bundled firmware blob** (only okhttp `publicsuffixes.gz` and Flutter's
+  `AssetManifest.bin`). Only addition: `test.fichero.luckjingle.com` from 1.1.13, and more BLE
+  flasher classes (`LJFirmwareEncrypt/NoEncryptUpdater`, `YXFirmwareUpdater`) from 1.1.18 — all
+  local `1B 10` paths, no downloader. ⇒ no older version reveals a firmware host, URL or image.
 
 ## 8. Safety rules for anything firmware-related
 
