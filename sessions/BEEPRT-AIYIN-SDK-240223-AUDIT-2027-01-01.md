@@ -125,7 +125,29 @@ So the vendor PSDK's BLE profile is **exactly** the 6181's (`FF00` service / `FF
 `jarx/` (jar exploded), `/tmp/esc.dis`, `/tmp/father.dis`, `/tmp/ibridge.dis`, `/tmp/cpcl.dis`,
 `/tmp/tspl.dis`, `/tmp/fsc.dis`, and the decoded header table `/tmp/esc_headers2.txt`.
 
-## 7. Bottom line
+## 7. The portal it came from (partial sweep) — help.beeprt.net
+
+`help.beeprt.net` is a **Freshdesk KB** (BEEPRT = the AiYin export brand) that no earlier
+pass covered. Quick look on 2027-01-01:
+
+- `/support/solutions` → 18+ product categories (BY-480BT&E70BT, QR-368CBT…, **D11/D11s/D110e**,
+  B21, BY-482, MP231, IP-801, AD240, QR-368/A70, QR-410S, IP-802, Rhebar Monitor, L11&L13,
+  Rhebar Tools, PC Label Editing, EG-58DBT, EG-582BT, CG-58BT, RH-40…). The index page
+  contains **no** "firmware"/"固件" string.
+- `/support/search/solutions?term=…` (server-rendered, works with curl):
+  `firmware` → 0 · `6181` → 0 · `D11pro` → 1 (unrelated Vietnamese D11 Mini how-to) ·
+  **`SDK` → 1**: article `154000131640` "BEEPRT&Ayin Label Printer SDK Files(Android&IOS)"
+  — created 2024-02-23 by *Mike XU*, **exactly one attachment**, `154007238554` = the zip
+  audited here.
+- The same article publishes the vendor contact: **Mike XU — `mike@beeprt.net`**,
+  tel/WeChat/WhatsApp/Skype `+86 180 2010 7591` (plus the Freshdesk "Submit a ticket" form).
+  That is the addressable legitimate route for asking about a 6181/A4 firmware or update
+  tool (we did not contact anyone).
+- Still to enumerate: every category → folder → article, collect all
+  `/helpdesk/attachments/<id>` links and check them (and the `154007238554±N` id
+  neighbours). Scheduled as **W1** in `../../PLAN-NEXT.md`.
+
+## 8. Bottom line
 
 - The BEEPRT helpdesk attachment is the **AiYin/BEEPRT PSDK** (ESC + TSPL + CPCL builders,
   iOS frameworks + Android jar, demo apps) — **not** a firmware package.
