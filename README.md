@@ -19,6 +19,7 @@ Reverse engineering notes for the LuckPrinter / Lujiang OEM thermal printer fami
 | [COMMUNITY-TIMINI-PRINT.md](COMMUNITY-TIMINI-PRINT.md) | Cross-check against TiMini-Print and other community implementations |
 | [COMMUNITY-0xMH-D11S-AUDIT.md](COMMUNITY-0xMH-D11S-AUDIT.md) | Cross-audit of 0xMH/fichero-printer (Fichero D11s): claim-by-claim smali verification, differences from the 6181 |
 | [COMMUNITY-CHIARA-DP-L1S-AUDIT.md](COMMUNITY-CHIARA-DP-L1S-AUDIT.md) | Cross-audit of ChiaraCannolee/thermal-pocket-printer-basic (DP-L1S, Lujiang class): 18/18 claims byte-exact, harvested new base-class commands |
+| [COMMUNITY-A80-AIRPRINT-BRIDGE-AUDIT.md](COMMUNITY-A80-AIRPRINT-BRIDGE-AUDIT.md) | Cross-check of BrentIO/a80-airprint-bridge (A80 portable A4, same 10-FF family): confirms status bits/query layouts/credit BLE, mixed `F1 03`+`FE 45` pair, head 1664 dots clue, overflow-recovery hint, new probe candidates `1F 90 01 xx` + `10 FF 30 10` |
 | [VENDOR-PSDK-AIYIN-CROSSCHECK.md](VENDOR-PSDK-AIYIN-CROSSCHECK.md) | AiYin official PSDK command index (`iprtapp.com/psdk`) vs our table: byte-exact confirmations, ~25 new commands, resolved mysteries |
 | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) | **Open questions & test plan** — what to send next, in priority order |
 | [ISSUES.md](ISSUES.md) | Tracked open bugs / discrepancies (status legend: open / fixed / verified) |
