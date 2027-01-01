@@ -16,12 +16,12 @@
 
 ## 2. What was done
 
-1. Launched `com.aiyin.metaprint` → **login page literally branded FICHERO** (“If the email number
-   is not registered, we will automatically register it for you”, email + emailed code, no
-   password). So the AiYin app and the Fichero brand overlap — the operator's “fichero app”
-   account could have been either this or `com.lj.fichero`; the one used for the API work
-   (`email_register` on `api.fichero.luckjingle.com`, `sessions/LUCKJINGLE-USER-TOKEN-2027-01-01.md`)
-   is `com.lj.fichero`'s backend.
+1. `start_app com.aiyin.metaprint` was requested; the screenshot taken right after showed the
+   **Fichero login screen** (email + emailed code, no password) — but that screen was
+   `com.lj.fichero` (the operator had opened Fichero; `com.aiyin.metaprint` is *not*
+   Fichero-branded). No claim is made about metaprint's UI; the runtime check below was done in
+   `com.lj.fichero`, which is the app whose backend the account/token work used
+   (`email_register` on `api.fichero.luckjingle.com`, `sessions/LUCKJINGLE-USER-TOKEN-2027-01-01.md`).
 2. Launched `com.lj.fichero` (“Fichero Printer”) → home screen shows the printer **FICHERO_6181**,
    status “Not connected”. Operator connected the printer, opened the device/firmware entry and
    **tapped update** (logged in).

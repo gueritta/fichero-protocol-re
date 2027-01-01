@@ -527,8 +527,8 @@ Ran `../NEXT-RUN-FIRMWARE-API-PROMPT.md` leads 1–3 on the macos node. Full rec
   `FICHERO_6181_BLE` BLE-bonded, connected it, tapped the app's own update check → **“we're on the
   latest firmware”**. No HTTP capture (Dart ignores the Android global proxy; phone not rooted, no
   MITM CA path) — but the client-side verdict matches the API negatives (`public/firmware` empty
-  guest+user, `check2` `校验成功`). Also noted: `com.aiyin.metaprint` is **branded FICHERO** on the
-  login screen (same brand, different vendor backend).
+  guest+user, `check2` `校验成功`). (An earlier draft wrongly called `com.aiyin.metaprint`
+  FICHERO-branded — corrected: that screenshot was `com.lj.fichero`, the app the check ran in.)
 
 ## 8. Safety rules for anything firmware-related
 
