@@ -117,7 +117,8 @@ image (find its `FF 10` reporter the way `0x01028784` was traced here, then read
 to offsets 2–5), or (b) capture real `FF 10` payloads on the 6181 while forcing an overrun and
 correlate the 4 bytes against bytes-sent. A 6181 `.bin` is currently **not obtainable**
 (answer: **no**): the contract is fully recovered —
-`POST https://cprint-api.iprtapp.com/api/v1/firmware/latest`, seven-key JSON body, response
+`POST https://metaprint-api.iprtapp.com/api/v1/firmware/latest` (the live host; `cprint-api`
+404s the route, `coreprint-api-stg` is a separate realm), seven-key JSON body, response
 `VersionBean.link`, no sign/nonce — and the auth gate has since been **passed**: a real
 account token was obtained and the authenticated call returns `200 {"err":0}` with **no
 `data`** for every model (incl. nonsense `unknown-model-xyz`), so the store serves no 6181
